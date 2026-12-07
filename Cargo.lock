@@ -2583,7 +2583,7 @@ dependencies = [
 [[package]]
 name = "ipatool"
 version = "0.3.2"
-source = "git+https://github.com/uncor3/ipatool-rs#06741133d1db57c55fe36679b85d31f472e60d18"
+source = "git+https://github.com/uncor3/ipatool-rs#d203de90cc611ad02282d9590885f91ba0fc6e79"
 dependencies = [
  "aes 0.8.4",
  "base64 0.22.1",

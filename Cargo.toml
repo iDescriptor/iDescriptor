@@ -6,6 +6,8 @@ edition = "2024"
 
 [features]
 default = []
+# Manual fresh-device authentication testing; normal builds keep persistent state.
+test-machine-identity = ["ipatool/test-machine-identity"]
 flatpak = []
 appimage = []
 package_manager = []
