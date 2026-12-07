@@ -9,7 +9,14 @@
            Scope="perMachine"
            InstallerVersion="500">
     <SummaryInformation Description="iDescriptor Application" />
+    <!-- FIXME: Beta, RC, and stable builds share the same numeric MSI version.
+         Allow same-version upgrades so these builds replace each other instead of
+         installing as separate products. This trades strict downgrade protection
+         for simpler versioning: an older beta MSI can also replace a newer beta
+         or stable build with the same numeric version. Use ordered numeric package
+         versions if we need to prevent those downgrades in the future. -->
     <MajorUpgrade Schedule="afterInstallInitialize"
+                  AllowSameVersionUpgrades="yes"
                   DowngradeErrorMessage="A newer version of iDescriptor is already installed."
                   IgnoreRemoveFailure="no" />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
