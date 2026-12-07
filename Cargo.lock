@@ -2307,7 +2307,7 @@ checksum = "b9e0384b61958566e926dc50660321d12159025e767c18e043daf26b70104c39"
 
 [[package]]
 name = "idescriptor"
-version = "0.6.2"
+version = "0.7.0-beta.1"
 dependencies = [
  "anyhow",
  "axum",
