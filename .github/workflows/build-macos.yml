@@ -26,7 +26,6 @@ on:
 env:
   IDESCRIPTOR_BUILD_CHANNEL: ${{ inputs.build_channel || 'development' }}
   QT_VERSION: "6.9.2"
-  LIBPLIST_VER: "2.7.0"
 
 jobs:
   build-macos:
@@ -141,34 +140,6 @@ jobs:
 
       - name: Setup Rust toolchain
         uses: actions-rust-lang/setup-rust-toolchain@v1
-
-      - name: Build libimobiledevice suite
-        shell: bash
-        run: |
-          set -euo pipefail
-          tmp="$RUNNER_TEMP/idescriptor-libs"
-          mkdir -p "$tmp"
-          cd "$tmp"
-          base_url="https://github.com/libimobiledevice"
-          libs=(libplist)
-
-          for name in "${libs[@]}"; do
-            ver_var=$(echo "$name" | tr '[:lower:]' '[:upper:]' | sed 's/-/_/g')_VER
-            ver="${!ver_var:-}"
-            if [ -z "$ver" ]; then
-              echo "Version for $name not set (environment variable $ver_var)"
-              exit 1
-            fi
-            archive="${name}-${ver}.tar.bz2"
-            curl --retry 3 --retry-delay 5 -L -o "$archive" \
-              "${base_url}/${name}/releases/download/${ver}/${archive}"
-            tar xjf "$archive"
-            pushd "${name}-${ver}"
-            ./configure
-            make -j"$(sysctl -n hw.ncpu)"
-            sudo make install
-            popd
-          done
 
       - name: Import signing certificate
         uses: apple-actions/import-codesign-certs@v7
