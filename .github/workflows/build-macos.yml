@@ -14,8 +14,17 @@ on:
         description: "Build version (for example, v1.2.3)"
         required: true
         type: string
+      build_channel:
+        description: "Compiled build channel (development, release, or prerelease)"
+        type: string
+        default: "development"
+      package_version:
+        description: "Numeric package version; defaults to the build version"
+        type: string
+        default: ""
 
 env:
+  IDESCRIPTOR_BUILD_CHANNEL: ${{ inputs.build_channel || 'development' }}
   QT_VERSION: "6.9.2"
   LIBPLIST_VER: "2.7.0"
 
@@ -173,7 +182,7 @@ jobs:
       - name: Deploy and create DMG
         env:
           MACOS_SIGNING_IDENTITY: ${{ secrets.DEV_IDENTITY_NAME }}
-        run: bash packaging/macos/dmg/deploy.sh "${{ matrix.arch }}" "${{ inputs.version }}"
+        run: bash packaging/macos/dmg/deploy.sh "${{ matrix.arch }}" "${{ inputs.version }}" "${{ inputs.package_version || inputs.version }}"
 
       - name: Verify signed artifacts
         run: |

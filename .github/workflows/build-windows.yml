@@ -13,7 +13,17 @@ on:
         description: "Build version (e.g., v1.2.3)"
         required: true
         type: string
+      build_channel:
+        description: "Compiled build channel (development, release, or prerelease)"
+        type: string
+        default: "development"
+      package_version:
+        description: "Numeric package version; defaults to the build version"
+        type: string
+        default: ""
+
 env:
+  IDESCRIPTOR_BUILD_CHANNEL: ${{ inputs.build_channel || 'development' }}
   QT_VERSION: "6.9.3"
   GST_PLUGINS_GOOD_VERSION: "1.26.2"
 
@@ -325,7 +335,7 @@ jobs:
           $output = "iDescriptor-${{ inputs.version }}-Windows_${{ matrix.asset_arch }}.msi"
           ./packaging/windows/msi/build.ps1 `
             -DeployDir "target/deploy" `
-            -Version "${{ inputs.version }}" `
+            -Version "${{ inputs.package_version || inputs.version }}" `
             -OutputPath $output `
             -Architecture "${{ matrix.wix_arch }}"
           "msi_path=$((Resolve-Path $output).Path)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
@@ -444,7 +454,7 @@ jobs:
           $output = "iDescriptor-${{ inputs.version }}-Windows_${{ matrix.asset_arch }}.msix"
           ./packaging/windows/msix/build.ps1 `
             -DeployDir "target/store-deploy" `
-            -Version "${{ inputs.version }}" `
+            -Version "${{ inputs.package_version || inputs.version }}" `
             -OutputPath $output `
             -IdentityName $identity `
             -Publisher $publisher `
@@ -463,7 +473,7 @@ jobs:
       #   shell: pwsh
       #   run: |
       #     ./packaging/windows/chocolatey/build.ps1 `
-      #       -Version "${{ inputs.version }}" `
+      #       -Version "${{ inputs.package_version || inputs.version }}" `
       #       -MsiPath "${{ steps.msi.outputs.msi_path }}" `
       #       -OutputDirectory "target/chocolatey"
 

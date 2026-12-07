@@ -5,44 +5,124 @@ on:
     tags:
       - "v*"
 permissions:
-  contents: write
+  contents: read
+  actions: read
 
 jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      package_version: ${{ steps.version.outputs.package_version }}
+      build_channel: ${{ steps.version.outputs.build_channel }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate release version
+        id: version
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          import tomllib
+
+          tag = os.environ["RELEASE_TAG"]
+          number = r"(0|[1-9][0-9]*)"
+          match = re.fullmatch(
+              rf"v{number}\.{number}\.{number}(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?", tag
+          )
+          if not match:
+              raise SystemExit("Use a release tag such as v0.7.0 or v0.7.0-beta.1")
+          major, minor, patch = map(int, match.group(1, 2, 3))
+          suffix = match.group(4)
+          if suffix and any(part.isdigit() and len(part) > 1 and part.startswith("0")
+                            for part in suffix.split(".")):
+              raise SystemExit("Numeric prerelease identifiers cannot have leading zeros")
+          if major > 255 or minor > 255 or patch > 65535:
+              raise SystemExit("Version exceeds Windows MSI limits (255.255.65535)")
+          package_version = f"{major}.{minor}.{patch}"
+          with open("Cargo.toml", "rb") as source:
+              cargo_version = tomllib.load(source)["package"]["version"]
+          if tag[1:] != cargo_version:
+              raise SystemExit(f"Tag version {tag[1:]} must match Cargo.toml version {cargo_version}")
+          with open("Cargo.lock", "rb") as source:
+              packages = tomllib.load(source)["package"]
+          if not any(package["name"] == "idescriptor" and package["version"] == cargo_version
+                     for package in packages):
+              raise SystemExit("Update Cargo.lock to match the application version")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              output.write(f"tag={tag}\npackage_version={package_version}\n")
+              output.write(f"build_channel={'prerelease' if suffix else 'release'}\n")
+              output.write(f"prerelease={'true' if suffix else 'false'}\n")
+          PY
+
   build-linux:
+    needs: prepare
     uses: ./.github/workflows/build-linux.yml
     with:
-      version: ${{ github.ref_name }}
+      version: ${{ needs.prepare.outputs.tag }}
+      build_channel: ${{ needs.prepare.outputs.build_channel }}
     secrets: inherit
 
   build-windows:
+    needs: prepare
     uses: ./.github/workflows/build-windows.yml
     with:
-      version: ${{ github.ref_name }}
+      version: ${{ needs.prepare.outputs.tag }}
+      package_version: ${{ needs.prepare.outputs.package_version }}
+      build_channel: ${{ needs.prepare.outputs.build_channel }}
     secrets: inherit
 
   build-macos:
+    needs: prepare
     uses: ./.github/workflows/build-macos.yml
     with:
-      version: ${{ github.ref_name }}
+      version: ${{ needs.prepare.outputs.tag }}
+      package_version: ${{ needs.prepare.outputs.package_version }}
+      build_channel: ${{ needs.prepare.outputs.build_channel }}
     secrets: inherit
 
   release:
-    needs: [build-linux, build-windows, build-macos]
+    needs: [prepare, build-linux, build-windows, build-macos]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
 
     steps:
-      - name: Prepare output folder
-        run: mkdir target
-
       - name: Download release artifacts
         uses: actions/download-artifact@v6
         with:
           pattern: release-*
           path: target
 
+      - name: Verify every platform artifact is present
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          for arch in ("x86_64", "arm64"):
+              for platform, suffix in (("linux", ".AppImage"), ("macos", ".dmg"), ("windows", ".msi")):
+                  folder = Path("target") / f"release-{platform}-{arch}"
+                  if len(list(folder.glob(f"*{suffix}"))) != 1:
+                      raise SystemExit(f"Missing or ambiguous artifact: {folder}")
+              folder = Path("target") / f"release-windows-{arch}-portable"
+              if len(list(folder.glob("*.portable.zip"))) != 1:
+                  raise SystemExit(f"Missing or ambiguous artifact: {folder}")
+          PY
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ needs.prepare.outputs.tag }}
+          name: iDescriptor ${{ needs.prepare.outputs.tag }}
+          prerelease: ${{ needs.prepare.outputs.prerelease == 'true' }}
+          make_latest: ${{ needs.prepare.outputs.prerelease == 'true' && 'false' || 'true' }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
           files: target/*/*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

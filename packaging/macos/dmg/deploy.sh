@@ -4,6 +4,7 @@ set -euo pipefail
 
 ARCH="${1:-x86_64}"
 VERSION="${2:-dev}"
+PACKAGE_VERSION="${3:-${VERSION#v}}"
 BUILD_DIR="build"
 APP_PATH="${BUILD_DIR}/iDescriptor.app"
 
@@ -53,8 +54,8 @@ cp -L "${UNICORN_DYLIB}" "${APP_PATH}/Contents/Frameworks/libunicorn.2.dylib"
 install_name_tool -id "@rpath/libunicorn.2.dylib" "${APP_PATH}/Contents/Frameworks/libunicorn.2.dylib"
 cp "packaging/macos/dmg/Info.plist" "${APP_PATH}/Contents/Info.plist"
 cp "packaging/shared/resources/app-icon/icon.icns" "${APP_PATH}/Contents/Resources/iDescriptor.icns"
-plutil -replace CFBundleShortVersionString -string "${VERSION#v}" "${APP_PATH}/Contents/Info.plist"
-plutil -replace CFBundleVersion -string "${VERSION#v}" "${APP_PATH}/Contents/Info.plist"
+plutil -replace CFBundleShortVersionString -string "${PACKAGE_VERSION#v}" "${APP_PATH}/Contents/Info.plist"
+plutil -replace CFBundleVersion -string "${PACKAGE_VERSION#v}" "${APP_PATH}/Contents/Info.plist"
 
 GST_PLUGIN_DIR="${APP_PATH}/Contents/Frameworks/gstreamer"
 mkdir -p "${GST_PLUGIN_DIR}"

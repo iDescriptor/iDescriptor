@@ -14,7 +14,13 @@ on:
         description: "Build version (for example, v1.2.3)"
         required: true
         type: string
+      build_channel:
+        description: "Compiled build channel (development, release, or prerelease)"
+        type: string
+        default: "development"
+
 env:
+  IDESCRIPTOR_BUILD_CHANNEL: ${{ inputs.build_channel || 'development' }}
   QT_VERSION: "6.9.2"
   LIBPLIST_VER: "2.7.0"
 
