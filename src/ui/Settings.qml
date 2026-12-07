@@ -141,6 +141,7 @@ DefaultWindow {
     property int wireless_file_server_port: 8080
     property bool unmount_ifuse_on_exit: false
     property bool auto_check_updates: true
+    property bool prerelease_updates: false
     property bool z_linux_window: false
     property bool auto_enable_wifi_connections: true
     property string theme: "system"
@@ -252,6 +253,7 @@ DefaultWindow {
         wireless_file_server_port = backendValue("wireless_file_server_port", 8080)
         unmount_ifuse_on_exit = backendValue("unmount_ifuse_on_exit", false)
         auto_check_updates = backendValue("auto_check_updates", true)
+        prerelease_updates = settingsManager.prerelease_updates()
         z_linux_window = backendValue("z_linux_window", false)
         auto_enable_wifi_connections = backendValue("auto_enable_wifi_connections", true)
         theme = normalizeTheme(backendValue("theme", "system"))
@@ -290,6 +292,7 @@ DefaultWindow {
         callBackend("set_wireless_file_server_port", wireless_file_server_port)
         callBackend("set_unmount_ifuse_on_exit", unmount_ifuse_on_exit)
         callBackend("set_auto_check_updates", auto_check_updates)
+        settingsManager.set_prerelease_updates(prerelease_updates)
         callBackend("set_z_linux_window", z_linux_window)
         callBackend("set_auto_enable_wifi_connections", auto_enable_wifi_connections)
         callBackend("set_theme", theme)
@@ -561,6 +564,18 @@ DefaultWindow {
                         checked: root.auto_check_updates
                         onToggled: {
                             root.auto_check_updates = checked
+                            root.markDirty(false)
+                        }
+                    }
+
+                    Switch {
+                        Layout.fillWidth: true
+                        text: qsTr("Include beta and prerelease updates")
+                        checked: root.prerelease_updates
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Include preview releases when checking for updates. These versions may be unstable. Apply to save this preference.")
+                        onToggled: {
+                            root.prerelease_updates = checked
                             root.markDirty(false)
                         }
                     }

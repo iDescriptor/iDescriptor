@@ -99,7 +99,6 @@ impl Updater {
             .application_name(crate::APP_LABEL)
             .current_version(env!("CARGO_PKG_VERSION"))
             .repo("iDescriptor/iDescriptor")
-            .skip_prerelease(update_config.skip_prerelease)
             .is_portable(update_config.is_portable)
             .asset_policy(update_config.asset_policy)
             .package_manager_managed(update_config.package_manager_managed)
@@ -127,10 +126,12 @@ impl Updater {
         self.state = Self::checking_state(manual);
         self.state_changed();
 
+        let skip_prerelease =
+            !crate::settings_manager::SettingsManager::prerelease_updates_enabled();
         let q_thread = self.qt_thread();
         RUNTIME.spawn(async move {
-            debug!("Checking for updates");
-            let result = updater.check_for_updates().await;
+            debug!("Checking for updates (include prereleases: {})", !skip_prerelease);
+            let result = updater.check_for_updates(skip_prerelease).await;
 
             q_thread.queue(move |t| {
                 t.updater = Some(updater);
@@ -547,7 +548,6 @@ struct UpdaterSetup {
     asset_policy: AssetPolicy,
     package_manager_managed: bool,
     package_manager_managed_message: Option<String>,
-    skip_prerelease: bool,
 }
 
 fn update_config() -> UpdaterSetup {
@@ -600,7 +600,6 @@ fn update_config() -> UpdaterSetup {
         } else {
             None
         },
-        skip_prerelease: true,
     }
 }
 

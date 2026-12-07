@@ -199,6 +199,8 @@ pub struct SettingsManager {
 
     auto_check_updates: qt_method!(fn(&self) -> bool),
     set_auto_check_updates: qt_method!(fn(&self, enabled: bool)),
+    prerelease_updates: qt_method!(fn(&self) -> bool),
+    set_prerelease_updates: qt_method!(fn(&self, enabled: bool)),
     z_linux_window: qt_method!(fn(&self) -> bool),
     set_z_linux_window: qt_method!(fn(&self, enabled: bool)),
     auto_raise_window: qt_method!(fn(&self) -> bool),
@@ -626,6 +628,18 @@ impl SettingsManager {
         write_bool("autoCheckUpdates", enabled);
     }
 
+    pub(crate) fn prerelease_updates_enabled() -> bool {
+        read_bool("prereleaseUpdates", false)
+    }
+
+    fn prerelease_updates(&self) -> bool {
+        Self::prerelease_updates_enabled()
+    }
+
+    fn set_prerelease_updates(&self, enabled: bool) {
+        write_bool("prereleaseUpdates", enabled);
+    }
+
     pub fn z_linux_window(&self) -> bool {
         read_bool("ZLinuxWindow", false)
     }
@@ -797,6 +811,7 @@ impl SettingsManager {
             self.home_path().to_string()
         )));
         self.set_auto_check_updates(true);
+        self.set_prerelease_updates(false);
         self.set_z_linux_window(false);
         self.set_auto_raise_window(true);
         self.set_switch_to_new_device(true);

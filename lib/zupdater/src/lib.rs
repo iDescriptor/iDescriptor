@@ -96,8 +96,6 @@ pub struct UpdaterConfig {
     pub package_manager_managed: bool,
     /// Policy used to select a downloadable release asset.
     pub asset_policy: AssetPolicy,
-    /// Whether prerelease GitHub releases should be ignored.
-    pub skip_prerelease: bool,
     /// Frontend instructions associated with this updater setup.
     pub update_procedure: UpdateProcedure,
     /// Optional message a frontend may show for package-manager-managed installs.
@@ -132,9 +130,6 @@ pub struct Updater {
     /// Choose which kind of release asset, if any, should be attached to an update.
     #[builder(default)]
     asset_policy: AssetPolicy,
-    /// Ignore prerelease GitHub releases.
-    #[builder(default = "true")]
-    skip_prerelease: bool,
     /// Caller-owned prompt/open/quit instructions for this application.
     #[builder(default)]
     update_procedure: UpdateProcedure,
@@ -201,17 +196,17 @@ impl Updater {
             is_portable: self.is_portable,
             package_manager_managed: self.package_manager_managed,
             asset_policy: self.asset_policy,
-            skip_prerelease: self.skip_prerelease,
             update_procedure: self.update_procedure.clone(),
             package_manager_managed_message: self.package_manager_managed_message.clone(),
         }
     }
 
     /// Checks GitHub releases and returns update information when a newer release exists.
-    pub async fn check_for_updates(&self) -> Result<Option<Update>> {
+    /// The caller chooses whether to ignore prereleases for each check.
+    pub async fn check_for_updates(&self, skip_prerelease: bool) -> Result<Option<Update>> {
         let releases = self.fetch_releases().await?;
 
-        let Some(release) = self.find_newer_release(releases)? else {
+        let Some(release) = self.find_newer_release(releases, skip_prerelease)? else {
             return Ok(None);
         };
 
@@ -273,10 +268,6 @@ impl Updater {
         let current = parse_version(&self.current_version)?;
 
         for release in releases {
-            if self.skip_prerelease && release.prerelease {
-                continue;
-            }
-
             let Ok(version) = parse_version(&release.tag_name) else {
                 continue;
             };
@@ -289,11 +280,15 @@ impl Updater {
         Ok(None)
     }
 
-    fn find_newer_release(&self, releases: Vec<GitHubRelease>) -> Result<Option<GitHubRelease>> {
+    fn find_newer_release(
+        &self,
+        releases: Vec<GitHubRelease>,
+        skip_prerelease: bool,
+    ) -> Result<Option<GitHubRelease>> {
         let current = parse_version(&self.current_version)?;
 
         for release in releases {
-            if self.skip_prerelease && release.prerelease {
+            if skip_prerelease && release.prerelease {
                 continue;
             }
 
@@ -736,14 +731,80 @@ mod tests {
             .unwrap();
 
         let release = updater
-            .find_newer_release(vec![
-                release_for_test("v2.0.0-beta.1", true, Vec::new()),
-                release_for_test("v1.1", false, Vec::new()),
-            ])
+            .find_newer_release(
+                vec![
+                    release_for_test("v2.0.0-beta.1", true, Vec::new()),
+                    release_for_test("v1.1", false, Vec::new()),
+                ],
+                true,
+            )
             .unwrap()
             .unwrap();
 
         assert_eq!(release.tag_name, "v1.1");
+    }
+
+    #[test]
+    fn prerelease_preference_can_change_between_checks_on_the_same_updater() {
+        let updater = Updater::builder()
+            .repo("owner/repo")
+            .current_version("0.6.2")
+            .application_name("Example")
+            .build()
+            .unwrap();
+
+        for skip_prerelease in [true, false, true] {
+            let release = updater
+                .find_newer_release(
+                    vec![release_for_test("v0.7.0-beta.1", true, Vec::new())],
+                    skip_prerelease,
+                )
+                .unwrap();
+            assert_eq!(release.is_some(), !skip_prerelease);
+        }
+    }
+
+    #[test]
+    fn prerelease_opt_in_respects_version_ordering() {
+        for (current, skip_prerelease, expected) in [
+            ("0.6.2", true, None),
+            ("0.6.2", false, Some("v0.7.0-beta.2")),
+            ("0.7.0-beta.1", false, Some("v0.7.0-beta.2")),
+            ("0.7.0", false, None),
+        ] {
+            let updater = Updater::builder()
+                .repo("owner/repo")
+                .current_version(current)
+                .application_name("Example")
+                .build()
+                .unwrap();
+            let release = updater
+                .find_newer_release(
+                    vec![release_for_test("v0.7.0-beta.2", true, Vec::new())],
+                    skip_prerelease,
+                )
+                .unwrap();
+            assert_eq!(
+                release.as_ref().map(|release| release.tag_name.as_str()),
+                expected,
+                "current={current}, skip_prerelease={skip_prerelease}"
+            );
+        }
+    }
+
+    #[test]
+    fn prerelease_opt_in_still_offers_final_release() {
+        let updater = Updater::builder()
+            .repo("owner/repo")
+            .current_version("0.7.0-beta.2")
+            .application_name("Example")
+            .build()
+            .unwrap();
+        let release = updater
+            .find_newer_release(vec![release_for_test("v0.7.0", false, Vec::new())], false)
+            .unwrap()
+            .unwrap();
+        assert_eq!(release.tag_name, "v0.7.0");
     }
 
     #[test]
