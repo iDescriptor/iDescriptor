@@ -1,19 +1,6 @@
 name: iDescriptor CI (Linux)
 
 on:
-  workflow_dispatch:
-    inputs:
-      version:
-        description: "Build version (for example, v1.2.3)"
-        required: false
-        default: "dev"
-        type: string
-  workflow_call:
-    inputs:
-      version:
-        description: "Build version (for example, v1.2.3)"
-        required: false
-        type: string
   push:
     branches:
       - "**"
@@ -172,20 +159,20 @@ jobs:
       - name: Install prebuilt Unicorn
         run: bash packaging/linux/install-unicorn.sh
 
-      - name: Build iDescriptor
-        run: RUSTFLAGS="" cargo build --release --features appimage
-
       - name: Resolve build version
         id: vars
         shell: bash
         run: |
-          if [ -n "${{ inputs.version }}" ]; then
-            echo "version=${{ inputs.version }}" >> "$GITHUB_OUTPUT"
-          elif [ "${{ github.event_name }}" = "pull_request" ]; then
-            echo "version=pr-${{ github.event.pull_request.number }}-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
-          else
-            echo "version=dev-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
-          fi
+          set -euo pipefail
+          cargo_version=$(cargo metadata --no-deps --format-version 1 --locked --offline \
+            | python3 -c 'import json, sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "idescriptor"))')
+          commit_sha=$(git rev-parse --short=7 HEAD)
+          echo "version=${cargo_version}-ci.${GITHUB_RUN_ID}.${GITHUB_RUN_ATTEMPT}-g${commit_sha}" >> "$GITHUB_OUTPUT"
+
+      - name: Build iDescriptor
+        env:
+          IDESCRIPTOR_DISPLAY_VERSION: ${{ steps.vars.outputs.version }}
+        run: RUSTFLAGS="" cargo build --release --features appimage
 
       - name: Build and validate AppImage
         shell: bash
