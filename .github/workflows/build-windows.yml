@@ -35,9 +35,9 @@ jobs:
       actions: read
       contents: read
     env:
-      # Manual runs validate the SignPath integration with its self-signed test
-      # certificate. Tag builds invoked by build.yml use the release policy.
-      SIGNPATH_SIGNING_POLICY_SLUG: ${{ github.event_name == 'workflow_dispatch' && 'test-signing' || vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+      # TODO: will switch to 'release-signing' once signpath.io issues our certificate
+      # SIGNPATH_SIGNING_POLICY_SLUG: ${{ github.event_name == 'workflow_dispatch' && 'test-signing' || vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+      SIGNPATH_SIGNING_POLICY_SLUG: 'test-signing'
     strategy:
       fail-fast: false
       matrix:
