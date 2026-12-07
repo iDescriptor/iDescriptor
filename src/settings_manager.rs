@@ -238,7 +238,9 @@ pub struct SettingsManager {
     reset_to_defaults: qt_method!(fn(&self)),
 
     current_version: qt_method!(fn(&self) -> QString),
+    display_version: qt_method!(fn(&self) -> QString),
     build_description: qt_method!(fn(&self) -> QString),
+    build_channel: qt_method!(fn(&self) -> QString),
     app_version: qt_method!(fn(&self) -> QString),
     set_app_version: qt_method!(fn(&self, version: QString)),
     airplay_fps: qt_method!(fn(&self) -> i32),
@@ -845,6 +847,14 @@ impl SettingsManager {
 
     fn current_version(&self) -> QString {
         QString::from(env!("CARGO_PKG_VERSION"))
+    }
+
+    fn display_version(&self) -> QString {
+        QString::from(env!("IDESCRIPTOR_DISPLAY_VERSION"))
+    }
+
+    fn build_channel(&self) -> QString {
+        QString::from(env!("IDESCRIPTOR_BUILD_CHANNEL"))
     }
 
     fn build_description(&self) -> QString {

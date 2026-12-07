@@ -7,6 +7,25 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn main() {
+    println!("cargo:rerun-if-env-changed=IDESCRIPTOR_DISPLAY_VERSION");
+    let display_version = env::var("IDESCRIPTOR_DISPLAY_VERSION")
+        .ok()
+        .filter(|version| !version.trim().is_empty())
+        .unwrap_or_else(|| env::var("CARGO_PKG_VERSION").unwrap());
+    println!("cargo:rustc-env=IDESCRIPTOR_DISPLAY_VERSION={display_version}");
+
+    println!("cargo:rerun-if-env-changed=IDESCRIPTOR_BUILD_CHANNEL");
+    let build_channel =
+        env::var("IDESCRIPTOR_BUILD_CHANNEL").unwrap_or_else(|_| "development".to_owned());
+    assert!(
+        matches!(
+            build_channel.as_str(),
+            "development" | "release" | "prerelease"
+        ),
+        "IDESCRIPTOR_BUILD_CHANNEL must be development, release, or prerelease"
+    );
+    println!("cargo:rustc-env=IDESCRIPTOR_BUILD_CHANNEL={build_channel}");
+
     let target_os = env::var("CARGO_CFG_TARGET_OS").unwrap();
 
     println!("cargo:rerun-if-changed=src/native.rs");

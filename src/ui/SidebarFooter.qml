@@ -50,12 +50,19 @@ Item {
             }
 
             Label {
-                text: qsTr("v%1").arg(settingsManager.current_version())
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                text: qsTr("v%1").arg(settingsManager.display_version())
+                elide: Text.ElideRight
                 color: App.Theme.textMuted
                 font.pixelSize: 10
-            }
+                ToolTip.visible: versionHover.hovered && truncated
+                ToolTip.text: text
 
-            Item { Layout.fillWidth: true }
+                HoverHandler {
+                    id: versionHover
+                }
+            }
 
             IconToolButton {
                 id: audioReceiverButton

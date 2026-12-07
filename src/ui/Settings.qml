@@ -1081,9 +1081,14 @@ DefaultWindow {
 
                     CopyableText {
                         Layout.alignment: Qt.AlignHCenter
-                        text: qsTr("Version %1 · %2")
-                                .arg(settingsManager.current_version())
+                        Layout.maximumWidth: parent.width
+                        wrapMode: Text.WrapAnywhere
+                        text: qsTr("Version %1 · %2 · %3")
+                                .arg(settingsManager.display_version())
                                 .arg(settingsManager.build_description())
+                                .arg(settingsManager.build_channel() === "prerelease" ? qsTr("Prerelease")
+                                     : settingsManager.build_channel() === "release" ? qsTr("Release")
+                                     : qsTr("Development"))
                         color: "#8a8a8e"
                         font.pixelSize: 11
                     }
