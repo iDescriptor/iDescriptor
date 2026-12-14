@@ -240,7 +240,6 @@ ADDITIONAL_DLLS=(
     "libjpeg-8.dll"
     "libb2-1.dll"
     "libarchive-13.dll"
-    "libheif.dll"
     "libopenh264-7.dll"
     "libopenjph-0.21.dll"
     "zlib1.dll"

@@ -88,7 +88,6 @@ jobs:
             libunwind-dev \
             libxcb-cursor0 \
             libxkbcommon-x11-0 \
-            libheif-dev \
             libzip-dev \
             libssh-dev \
             libfuse3-dev \
