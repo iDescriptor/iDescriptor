@@ -295,7 +295,11 @@ pub fn parse_diag_info(
     } else if newer_than_iphone8_1 && is_iphone {
         apple_raw_max_capacity.unwrap_or(0)
     } else {
-        battery_data_max_capacity.unwrap_or(0)
+        // newer iPads report MaxCapacity as a percentage (100), not in mAh
+        battery_data_max_capacity
+            .filter(|&capacity| capacity > 100)
+            .or(apple_raw_max_capacity)
+            .unwrap_or(0)
     };
 
     // seems to be to the most accurate way
