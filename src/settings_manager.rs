@@ -37,7 +37,7 @@ cpp! {{
             QStringLiteral("cs"), QStringLiteral("da"), QStringLiteral("de"),
             QStringLiteral("el"), QStringLiteral("en"), QStringLiteral("es"),
             QStringLiteral("fi"), QStringLiteral("fr"), QStringLiteral("he"),
-            QStringLiteral("hu"), QStringLiteral("it"), QStringLiteral("ja"),
+            QStringLiteral("hu"), QStringLiteral("id"), QStringLiteral("it"), QStringLiteral("ja"),
             QStringLiteral("ko"), QStringLiteral("nl"), QStringLiteral("no"),
             QStringLiteral("pl"), QStringLiteral("pt"), QStringLiteral("ro"),
             QStringLiteral("ru"), QStringLiteral("sr"), QStringLiteral("sv"),

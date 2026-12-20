@@ -219,7 +219,7 @@ DefaultWindow {
         const languageCode = normalized.replace("-", "_").split("_")[0]
         const supportedLanguages = [
             "af", "ar", "ca", "cs", "da", "de", "el", "en", "es",
-            "fi", "fr", "he", "hu", "it", "ja", "ko", "nl", "no",
+            "fi", "fr", "he", "hu", "id", "it", "ja", "ko", "nl", "no",
             "pl", "pt", "ro", "ru", "sr", "sv", "tr", "uk", "vi"
         ]
         if (supportedLanguages.indexOf(languageCode) !== -1)
@@ -634,6 +634,7 @@ DefaultWindow {
                                 { value: "el", label: qsTr("Greek") },
                                 { value: "he", label: qsTr("Hebrew") },
                                 { value: "hu", label: qsTr("Hungarian") },
+                                { value: "id", label: qsTr("Indonesian") },
                                 { value: "it", label: qsTr("Italian") },
                                 { value: "ja", label: qsTr("Japanese") },
                                 { value: "ko", label: qsTr("Korean") },
