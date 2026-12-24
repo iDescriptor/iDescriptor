@@ -50,7 +50,7 @@ chrono = "0.4.44"
 nom-exif = { version = "3.8", default-features = false }
 image = { version = "0.25", default-features = false, features = ["png"] }
 ffmpeg-next = { version = "9.0.0", default-features = false, features = ["codec", "format", "software-scaling"] }
-heifer = { version = "1.7", default-features = false, features = ["heic"] }
+heifer = { version = "1.10", default-features = false, features = ["heic", "avif"] }
 local-ip-address = "0.6.13"
 qrcode = { version = "0.14.1", default-features = false, features = ["image"] }
 rusqlite = { version = "0.39.0", features = ["bundled"] }
