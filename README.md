@@ -386,9 +386,7 @@ Contributions are welcome!
 
 Please check the [Roadmap](#roadmap) first to make sure what you’re contributing to is not already under development and does not conflict with our CI/CD or overall project direction.
 
-We actively develop on dev branch, so please base your pull requests off of that branch.
-
-You can also send a pr to main branch but it should be something related to building, translations, publish to some package manager or documentation.
+Please use `main` as the base branch for all pull requests.
 
 ## Roadmap
 
