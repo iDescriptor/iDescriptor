@@ -29,6 +29,7 @@ cpp! {{
     #include <QStandardPaths>
     #include <QBuffer>
     #include <QImage>
+    #include <QImageReader>
     #include <QGuiApplication>
     #include <QObject>
     #include <QClipboard>
@@ -693,6 +694,20 @@ pub fn is_image_file(path: &str) -> bool {
 
 pub fn is_heic_file(path: &str) -> bool {
     matches!(media_file_type(path), MediaFileType::Heic)
+}
+
+/// Qt reads WebP and TIFF only with its optional `qtimageformats` module.
+pub fn needs_heifer(path: &str) -> bool {
+    let ext = path.rsplit_once('.').map_or("", |(_, ext)| ext);
+    let format = match ext.to_ascii_lowercase().as_str() {
+        "webp" => "webp",
+        "tif" | "tiff" => "tiff",
+        _ => return false,
+    };
+    let format = QByteArray::from(format);
+    cpp!(unsafe [format as "QByteArray"] -> bool as "bool" {
+        return !QImageReader::supportedImageFormats().contains(format);
+    })
 }
 
 pub fn is_ordinary_image_file(path: &str) -> bool {
