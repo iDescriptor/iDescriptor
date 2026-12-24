@@ -1120,7 +1120,7 @@ async fn unique_output_path(base_path: &Path) -> PathBuf {
         let ext = base_path.extension().and_then(|ext| ext.to_str());
         let parent = base_path.parent().unwrap_or_else(|| Path::new("."));
 
-        for index in 1..1000 {
+        for index in 1u64.. {
             let file_name = match ext {
                 Some(ext) if !ext.is_empty() => format!("{stem} ({index}).{ext}"),
                 _ => format!("{stem} ({index})"),
@@ -1585,6 +1585,28 @@ mod tests {
             Some("2026-10-22_IMG_0042 (1).MOV")
         );
         assert_eq!(fs::read(&path).await.unwrap(), b"existing");
+    }
+
+    #[tokio::test]
+    async fn saturated_export_names_never_fall_back_to_original() {
+        let directory = std::env::temp_dir().join(format!(
+            "idescriptor-saturated-export-test-{}",
+            uuid::Uuid::new_v4()
+        ));
+        fs::create_dir_all(&directory).await.unwrap();
+        let _guard = crate::utils::TempDirGuard::new(directory.clone());
+        let path = directory.join("notes.txt");
+        fs::write(&path, b"original").await.unwrap();
+        for index in 1u64..=999 {
+            fs::write(directory.join(format!("notes ({index}).txt")), b"existing")
+                .await
+                .unwrap();
+        }
+
+        let next = unique_output_path(&path).await;
+        assert_eq!(next, directory.join("notes (1000).txt"));
+        assert_eq!(fs::read(&path).await.unwrap(), b"original");
+        assert!(!fs::try_exists(next).await.unwrap());
     }
 
     fn fixture(bytes: &[u8]) -> (crate::utils::TempDirGuard, PathBuf) {
