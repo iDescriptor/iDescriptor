@@ -1988,25 +1988,39 @@ checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 
 [[package]]
 name = "heifer"
-version = "1.7.0"
+version = "1.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5a8b4cc0c388be20e47cb7e518ba9c11ab556636581c997c95f623d212117a4b"
+checksum = "e4ed6b3d253d0229c2c84737d658da9b362cafa73b79480a80ff13114d88eefb"
 dependencies = [
+ "heifer-av1-dec",
+ "heifer-core",
  "heifer-hevc-dec",
  "heifer-isobmff",
 ]
 
 [[package]]
-name = "heifer-hevc-dec"
-version = "1.7.0"
+name = "heifer-av1-dec"
+version = "1.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dd881d6280115b184c62b129b84ae1afaf20921212fdf678269b0f592298e256"
+checksum = "e6f19059bdd48324c63106267ed821d236c7c7d0414b852a7095d31978336760"
+
+[[package]]
+name = "heifer-core"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1e17bb0a63bdfa5a72a62f62dd3ae77171adf07b7e437e24e59bf527c8b78537"
+
+[[package]]
+name = "heifer-hevc-dec"
+version = "1.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "48d35285e69c24ac0490c2ec86ae1e6574f8ff855169c77819b4ae70e18405bb"
 
 [[package]]
 name = "heifer-isobmff"
-version = "1.7.0"
+version = "1.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "901c7e846cadf62a63d954cb74e030a027f2b047d1fd1dc4f5ece8a700d5d2ca"
+checksum = "5bb15b870be8300f15a35d973165febb2379dbd2ea7bed264470e0a6b2fe6d95"
 
 [[package]]
 name = "hermit-abi"
