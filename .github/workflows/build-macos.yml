@@ -100,7 +100,6 @@ jobs:
             gst-plugins-ugly \
             gstreamer \
             jpeg-xl \
-            libheif \
             meson \
             ninja \
             openssl \

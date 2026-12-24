@@ -11,7 +11,6 @@ use ffmpeg::{
     util::{format::Pixel, frame::side_data::Type as FrameSideDataType},
 };
 use ffmpeg_next as ffmpeg;
-use libheif_rs::{ColorSpace, HeifContext, RgbChroma};
 use qttypes::QImage;
 use std::io::{Read, Seek};
 use tokio_util::sync::CancellationToken;
@@ -141,23 +140,16 @@ pub fn decode_heic_image(data: &[u8]) -> Result<QImage> {
         bail!("Cannot decode an empty HEIC image");
     }
 
-    let context = HeifContext::read_from_bytes(data).context("Failed to parse the HEIC image")?;
-    let handle = context
-        .primary_image_handle()
-        .context("Failed to find the primary HEIC image")?;
-    let image = handle
-        .decode(ColorSpace::Rgb(RgbChroma::Rgba), false)
-        .context("Failed to decode the HEIC image")?;
-    let plane = image
-        .planes()
-        .interleaved
-        .ok_or_else(|| anyhow!("The decoded HEIC image has no interleaved RGB plane"))?;
+    let options = heifer::Options::new().with_fallback_to_coded_color(true);
+    let image =
+        heifer::decode_srgb_rgba8(data, &options).context("Failed to decode the HEIC image")?;
+    let stride = usize::try_from(image.width)? * 4;
 
     pixels_to_qimage(
-        plane.data,
-        plane.width,
-        plane.height,
-        plane.stride,
+        &image.data,
+        image.width,
+        image.height,
+        stride,
         true,
         0.0,
         0,
