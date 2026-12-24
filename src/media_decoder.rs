@@ -165,6 +165,24 @@ pub fn decode_heic_image(data: &[u8]) -> Result<QImage> {
     )
 }
 
+/// Decodes a WebP or TIFF image to sRGB.
+pub fn decode_webp_or_tiff(data: &[u8]) -> Result<QImage> {
+    let options = heifer::Options::new().with_fallback_to_coded_color(true);
+    let image = heifer::decode_srgb_rgba8(data, &options).context("Failed to decode the image")?;
+    let stride = usize::try_from(image.width)? * 4;
+
+    pixels_to_qimage(
+        &image.data,
+        image.width,
+        image.height,
+        stride,
+        true,
+        0.0,
+        0,
+        0,
+    )
+}
+
 cpp! {{
     #include <QImage>
     #include <QTransform>
@@ -238,6 +256,55 @@ mod tests {
                 && image.pixelColor(0, 1) == QColor(0, 255, 0, 255);
         });
         assert!(valid);
+    }
+
+    // Both are 64x32, red on the left and blue on the right.
+    const WEBP: &str = "\
+        UklGRioAAABXRUJQVlA4TB0AAAAvP8AHAA8wHvdQvRXy/EcLxILJ/KVD6I3of1TBNwA=\
+        ";
+    const TIFF: &str = "\
+        SUkqAAoBAACAMgPB6BQSBwWEQeFQaGQmGwuHRGIROHxWJQyKReNRmORaOxuPSFkSCSR+TSKTyWKymWSiXSqYRmYy\
+        +WzObR2azmaTubxaez+dUCQ0GiTyiyShUmj0Wl0anUqfU2oVOT1KrU+g1SsVuhVetV+IWCuV6cWOzWKkWSz2qHWy\
+        3WuCWi31C53WuXK4WK7Xif3y9zq/3mpX7BXDA4SYYjD1XC4q74vG4DI5Op47LWXL5SU5nOQvIZ2G6DQZ/SaHS6PN\
+        am+6fS6zVTLXZnY5/Ra3X7fE7PcQPdZba7uMcDfyPe4Hi7jh5Dj4jk8Dl3vm47n6ro8bhbHq7fp3zs4Tt3Pu3bv5\
+        SAgOAAABAwABAAAAQAAAAAEBAwABAAAAIAAAAAIBAwADAAAAuAEAAAMBAwABAAAABQAAAAYBAwABAAAAAgAAAAoB\
+        AwABAAAAAQAAABEBBAABAAAACAAAABIBAwABAAAAAQAAABUBAwABAAAAAwAAABYBAwABAAAAIAAAABcBBAABAAAA\
+        AgEAABwBAwABAAAAAQAAACgBAwABAAAAAgAAAFMBAwADAAAAvgEAAAAAAAAIAAgACAABAAEAAQA=\
+        ";
+
+    #[test]
+    fn webp_and_tiff_decode_without_qt_plugins() {
+        use base64::{Engine as _, engine::general_purpose::STANDARD};
+
+        for data in [WEBP, TIFF] {
+            let data = STANDARD.decode(data).unwrap();
+            let image = decode_webp_or_tiff(&data).unwrap();
+            let valid = cpp!(unsafe [image as "QImage"] -> bool as "bool" {
+                QColor left = image.pixelColor(8, 16), right = image.pixelColor(56, 16);
+                return image.width() == 64 && image.height() == 32
+                    && left.red() > 150 && left.blue() < 80
+                    && right.blue() > 150 && right.red() < 80;
+            });
+            assert!(valid);
+            assert!(decode_webp_or_tiff(&data[..data.len() / 2]).is_err());
+        }
+    }
+
+    #[test]
+    fn heifer_is_used_only_for_formats_qt_cannot_read() {
+        use base64::{Engine as _, engine::general_purpose::STANDARD};
+
+        for (path, data) in [("a.webp", WEBP), ("a.TIF", TIFF), ("a.tiff", TIFF)] {
+            let data = STANDARD.decode(data).unwrap();
+            let qt = crate::utils::create_image_from_buffer(&data, 0, 0);
+            assert_eq!(
+                crate::utils::needs_heifer(path),
+                qt.size().width == 0,
+                "{path}"
+            );
+        }
+        assert!(!crate::utils::needs_heifer("a.jpg"));
+        assert!(!crate::utils::needs_heifer("webp"));
     }
 
     #[test]
