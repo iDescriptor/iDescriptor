@@ -3,9 +3,11 @@
 
 use crate::RUNTIME;
 use crate::device_ctx;
-use crate::media_decoder::{decode_heic_image, generate_thumbnail};
+use crate::media_decoder::{decode_heic_image, decode_webp_or_tiff, generate_thumbnail};
 use crate::qt_threading::{QtThread, QtThreading};
-use crate::utils::{MediaFileType, create_image_from_buffer, media_file_type, scale_image_to_fit};
+use crate::utils::{
+    MediaFileType, create_image_from_buffer, media_file_type, needs_heifer, scale_image_to_fit,
+};
 use ::log::{debug, error};
 use anyhow::Context;
 use idevice::afc::AfcClient;
@@ -289,7 +291,11 @@ impl Scheduler {
 
                             let width = key.width;
                             let height = key.height;
+                            let needs_heifer = needs_heifer(&key.path);
                             let Some(img) = decode_image(&cancellation, move || {
+                                if needs_heifer && let Ok(image) = decode_webp_or_tiff(&buf) {
+                                    return Ok(scale_image_to_fit(image, width, height));
+                                }
                                 Ok(create_image_from_buffer(&buf, width, height))
                             })
                             .await?
