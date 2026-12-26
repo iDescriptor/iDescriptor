@@ -346,7 +346,9 @@ Item {
 
                     Label {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        text: qsTr("No Photos or Videos")
+                        text: root.mediaFilter === 1 ? qsTr("No images in this album")
+                            : root.mediaFilter === 2 ? qsTr("No videos in this album")
+                            : qsTr("No Photos or Videos")
                         font.pixelSize: 20
                         font.weight: Font.DemiBold
                         color: palette.text
@@ -354,6 +356,7 @@ Item {
 
                     Label {
                         anchors.horizontalCenter: parent.horizontalCenter
+                        visible: root.mediaFilter === 0
                         text: qsTr("This album is empty.")
                         color: palette.mid
                     }
