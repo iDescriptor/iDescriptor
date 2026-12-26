@@ -252,7 +252,8 @@ DefaultWindow {
             visible: !root.isVideo && root.errorMessage.length === 0
             cache: false
             asynchronous: true
-            anchors.fill: parent
+            width: parent.width
+            height: parent.height
             scale: root.imageZoom
             transformOrigin: Item.Center
             source: {
@@ -269,10 +270,25 @@ DefaultWindow {
             }
             fillMode: Image.PreserveAspectFit
 
+            // how far the zoomed image can move before its edge comes into view
+            readonly property real maxPanX: Math.max(0, (paintedWidth * scale - width) / 2)
+            readonly property real maxPanY: Math.max(0, (paintedHeight * scale - height) / 2)
+            onMaxPanXChanged: x = Math.max(-maxPanX, Math.min(maxPanX, x))
+            onMaxPanYChanged: y = Math.max(-maxPanY, Math.min(maxPanY, y))
+
             onStatusChanged: {
                 if (status === Image.Error && source.toString().length > 0)
                     root.errorMessage = qsTr("The image could not be displayed.")
             }
+        }
+
+        DragHandler {
+            target: previewImage
+            enabled: previewImage.maxPanX > 0 || previewImage.maxPanY > 0
+            xAxis.minimum: -previewImage.maxPanX
+            xAxis.maximum: previewImage.maxPanX
+            yAxis.minimum: -previewImage.maxPanY
+            yAxis.maximum: previewImage.maxPanY
         }
 
         WheelHandler {
