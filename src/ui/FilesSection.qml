@@ -255,7 +255,7 @@ Item {
                                 )
                                 onContextRequested: {
                                     favoriteMenu.favoriteIndex = index
-                                    favoriteMenu.open()
+                                    favoriteMenu.popup()
                                 }
                             }
                         }
