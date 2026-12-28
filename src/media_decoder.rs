@@ -165,9 +165,13 @@ pub fn decode_heic_image(data: &[u8]) -> Result<QImage> {
     )
 }
 
-/// Decodes a WebP or TIFF image to sRGB.
+/// Decodes a WebP or TIFF image to sRGB. Like Qt for its own formats, it refuses an image whose
+/// pixels take more than 256 MiB, before decoding it.
 pub fn decode_webp_or_tiff(data: &[u8]) -> Result<QImage> {
-    let options = heifer::Options::new().with_fallback_to_coded_color(true);
+    // heifer counts 12 bytes per pixel, so this is 64 megapixels: 256 MiB in RGBA.
+    let options = heifer::Options::new()
+        .with_fallback_to_coded_color(true)
+        .with_max_memory_bytes(768 << 20);
     let image = heifer::decode_srgb_rgba8(data, &options).context("Failed to decode the image")?;
     let stride = usize::try_from(image.width)? * 4;
 
@@ -288,6 +292,17 @@ mod tests {
             assert!(valid);
             assert!(decode_webp_or_tiff(&data[..data.len() / 2]).is_err());
         }
+    }
+
+    #[test]
+    fn oversized_webp_is_refused_before_decoding() {
+        use base64::{Engine as _, engine::general_purpose::STANDARD};
+
+        let mut data = STANDARD.decode(WEBP).unwrap();
+        // The size field of the lossless header, changed from 64x32 to 9000x8000.
+        data[21..25].copy_from_slice(&[0x27, 0xe3, 0xcf, 0x07]);
+        let error = decode_webp_or_tiff(&data).err().unwrap();
+        assert!(format!("{error:#}").contains("too large"), "{error:#}");
     }
 
     #[test]
