@@ -106,10 +106,15 @@ impl AfcServices {
                     let image = decode_heic_image(&data)?;
                     return Ok(image_to_b64(image));
                 }
-                if needs_heifer(&path)
-                    && let Ok(image) = decode_webp_or_tiff(&data)
-                {
-                    return Ok(image_to_b64(image));
+                if needs_heifer(&path) {
+                    let data = data.clone();
+                    let decoded = tokio::task::spawn_blocking(move || {
+                        decode_webp_or_tiff(&data).map(image_to_b64)
+                    })
+                    .await?;
+                    if let Ok(encoded) = decoded {
+                        return Ok(encoded);
+                    }
                 }
 
                 let encoded = general_purpose::STANDARD.encode(data);
