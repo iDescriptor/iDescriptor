@@ -295,14 +295,22 @@ mod tests {
     }
 
     #[test]
-    fn a_preview_too_wide_for_jpeg_is_an_error() {
-        let preview = |width: u32| {
+    fn a_preview_too_wide_for_jpeg_is_a_png() {
+        for (width, format) in [(64, "jpg"), (70_000, "png")] {
             let pixels = vec![255; width as usize * 4];
             let image = pixels_to_qimage(&pixels, width, 1, pixels.len(), true, 0.0, 0, 0);
-            crate::utils::image_to_b64(image.unwrap())
-        };
-        assert!(preview(64).is_ok());
-        assert!(preview(70_000).is_err());
+            let url = crate::utils::image_to_b64(image.unwrap()).unwrap();
+            let is_read = cpp!(unsafe [url as "QString", width as "int"] -> bool as "bool" {
+                QImage image;
+                image.loadFromData(QByteArray::fromBase64(url.section(',', 1).toLatin1()));
+                return image.width() == width && image.height() == 1;
+            });
+            assert!(is_read);
+            assert!(
+                url.to_string()
+                    .starts_with(&format!("data:image/{format};base64,"))
+            );
+        }
     }
 
     #[test]
