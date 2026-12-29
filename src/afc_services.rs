@@ -104,12 +104,12 @@ impl AfcServices {
 
                 if is_heic_file(&path) {
                     let image = decode_heic_image(&data)?;
-                    return Ok(image_to_b64(image));
+                    return image_to_b64(image);
                 }
                 if needs_heifer(&path) {
                     let data = data.clone();
                     let decoded = tokio::task::spawn_blocking(move || {
-                        decode_webp_or_tiff(&data).map(image_to_b64)
+                        decode_webp_or_tiff(&data).and_then(image_to_b64)
                     })
                     .await?;
                     if let Ok(encoded) = decoded {
