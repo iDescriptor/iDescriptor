@@ -981,22 +981,22 @@ pub fn image_data_to_base64(w: u32, h: u32, s: u32, data: &[u8]) -> QString {
     })
 }
 
-/// Fails when Qt cannot write the image as a JPEG, which holds at most 65535 pixels each way.
+/// A JPEG, or a PNG for an image past the 65535 pixels each way that a JPEG holds.
 pub fn image_to_b64(img: QImage) -> anyhow::Result<QString> {
     let encoded = cpp!(unsafe [img as "QImage"] -> QString as "QString" {
-        QByteArray byteArray;
-        QBuffer buffer(&byteArray);
-        buffer.open(QIODevice::WriteOnly);
-        if (!img.save(&buffer, "JPEG", 50))
-            return QString();
-        QString b64("data:image/jpg;base64,");
-        b64.append(QString::fromLatin1(byteArray.toBase64().data()));
-        return b64;
+        for (const char *format : {"JPEG", "PNG"}) {
+            QByteArray byteArray;
+            QBuffer buffer(&byteArray);
+            buffer.open(QIODevice::WriteOnly);
+            if (!img.save(&buffer, format, 50))
+                continue;
+            QString b64(qstrcmp(format, "PNG") ? "data:image/jpg;base64," : "data:image/png;base64,");
+            b64.append(QString::fromLatin1(byteArray.toBase64().data()));
+            return b64;
+        }
+        return QString();
     });
-    anyhow::ensure!(
-        !encoded.is_empty(),
-        "Qt could not encode the preview as JPEG"
-    );
+    anyhow::ensure!(!encoded.is_empty(), "Qt could not encode the preview");
     Ok(encoded)
 }
 
