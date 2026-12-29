@@ -295,6 +295,17 @@ mod tests {
     }
 
     #[test]
+    fn a_preview_too_wide_for_jpeg_is_an_error() {
+        let preview = |width: u32| {
+            let pixels = vec![255; width as usize * 4];
+            let image = pixels_to_qimage(&pixels, width, 1, pixels.len(), true, 0.0, 0, 0);
+            crate::utils::image_to_b64(image.unwrap())
+        };
+        assert!(preview(64).is_ok());
+        assert!(preview(70_000).is_err());
+    }
+
+    #[test]
     fn oversized_webp_is_refused_before_decoding() {
         use base64::{Engine as _, engine::general_purpose::STANDARD};
 
