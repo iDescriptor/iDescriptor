@@ -790,6 +790,22 @@ async fn get_info_for_backup(
     Ok(json)
 }
 
+async fn load_local_backup_info_json(backup_path: PathBuf) -> anyhow::Result<String> {
+    let manifest_path = backup_path.join("Manifest.plist");
+    let bytes = tokio::fs::read(manifest_path).await?;
+    let plist: plist::Value = plist::from_bytes(&bytes)?;
+    let (folder_size, folder_files) = calculate_folder_size(backup_path).await?;
+    let mut value = serde_json::to_value(&plist)?;
+
+    let obj = value
+        .as_object_mut()
+        .ok_or_else(|| anyhow::anyhow!("Manifest.plist is not a dictionary"))?;
+    obj.insert("FolderSize".into(), serde_json::json!(folder_size));
+    obj.insert("FolderFiles".into(), serde_json::json!(folder_files));
+
+    Ok(serde_json::to_string(&value)?)
+}
+
 async fn get_info_for_backup_without_device(
     qt_thread: QtThread<BackupManager>,
     udid: String,
@@ -798,20 +814,7 @@ async fn get_info_for_backup_without_device(
     let signal_udid = udid.clone();
     let res: anyhow::Result<String> = async {
         let backup_path = PathBuf::from(root).join(&udid);
-        let manifest_path = backup_path.join("Manifest.plist");
-        let size_path = backup_path.clone();
-
-        let bytes = tokio::fs::read(manifest_path).await?;
-        let plist: plist::Value = plist::from_bytes(&bytes)?;
-        let (folder_size, folder_files) = calculate_folder_size(size_path).await?;
-        let mut value = serde_json::to_value(&plist)?;
-
-        if let serde_json::Value::Object(ref mut obj) = value {
-            obj.insert("FolderSize".into(), serde_json::json!(folder_size));
-            obj.insert("FolderFiles".into(), serde_json::json!(folder_files));
-        }
-
-        Ok(serde_json::to_string(&value)?)
+        load_local_backup_info_json(backup_path).await
     }
     .await;
 
@@ -1712,6 +1715,31 @@ mod tests {
     #[test]
     fn rejects_disconnect_without_final_response() {
         assert!(check_response(None).is_err());
+    }
+
+    #[tokio::test]
+    async fn rejects_manifest_plist_with_non_dictionary_root() {
+        use uuid::Uuid;
+
+        let directory = std::env::temp_dir().join(format!(
+            "idescriptor-backup-manifest-test-{}",
+            Uuid::new_v4()
+        ));
+        std::fs::create_dir_all(&directory).unwrap();
+        let _guard = crate::utils::TempDirGuard::new(directory.clone());
+
+        let manifest = plist::Value::Array(vec![plist::Value::String("wrong root type".into())]);
+        plist::to_file_binary(directory.join("Manifest.plist"), &manifest).unwrap();
+        std::fs::write(directory.join("Info.plist"), b"placeholder").unwrap();
+
+        let err = load_local_backup_info_json(directory)
+            .await
+            .expect_err("array-root Manifest.plist must not succeed");
+        assert!(
+            err.to_string()
+                .contains("Manifest.plist is not a dictionary"),
+            "unexpected error: {err}"
+        );
     }
 
     #[test]
