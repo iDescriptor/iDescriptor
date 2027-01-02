@@ -130,7 +130,10 @@ impl Updater {
             !crate::settings_manager::SettingsManager::prerelease_updates_enabled();
         let q_thread = self.qt_thread();
         RUNTIME.spawn(async move {
-            debug!("Checking for updates (include prereleases: {})", !skip_prerelease);
+            debug!(
+                "Checking for updates (include prereleases: {})",
+                !skip_prerelease
+            );
             let result = updater.check_for_updates(skip_prerelease).await;
 
             q_thread.queue(move |t| {
