@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use crate::device_ctx;
-use crate::media_decoder::decode_heic_image;
+use crate::media_decoder::{decode_heic_image, decode_webp_or_tiff};
 use crate::media_streamer::MediaStreamSession;
 use crate::qt_threading::QtThreading;
-use crate::utils::{image_to_b64, is_heic_file};
+use crate::utils::{image_to_b64, is_heic_file, needs_heifer};
 use crate::{RUNTIME, qvariantmap_insert, run_sync};
 use base64::{Engine as _, engine::general_purpose};
 use idevice::afc::opcode::AfcFopenMode;
@@ -104,7 +104,17 @@ impl AfcServices {
 
                 if is_heic_file(&path) {
                     let image = decode_heic_image(&data)?;
-                    return Ok(image_to_b64(image));
+                    return image_to_b64(image);
+                }
+                if needs_heifer(&path) {
+                    let data = data.clone();
+                    let decoded = tokio::task::spawn_blocking(move || {
+                        decode_webp_or_tiff(&data).and_then(image_to_b64)
+                    })
+                    .await?;
+                    if let Ok(encoded) = decoded {
+                        return Ok(encoded);
+                    }
                 }
 
                 let encoded = general_purpose::STANDARD.encode(data);

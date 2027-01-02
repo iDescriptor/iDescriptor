@@ -29,6 +29,7 @@ cpp! {{
     #include <QStandardPaths>
     #include <QBuffer>
     #include <QImage>
+    #include <QImageReader>
     #include <QGuiApplication>
     #include <QObject>
     #include <QClipboard>
@@ -708,6 +709,20 @@ pub fn is_heic_file(path: &str) -> bool {
     matches!(media_file_type(path), MediaFileType::Heic)
 }
 
+/// Qt reads WebP and TIFF only with its optional `qtimageformats` module.
+pub fn needs_heifer(path: &str) -> bool {
+    let ext = path.rsplit_once('.').map_or("", |(_, ext)| ext);
+    let format = match ext.to_ascii_lowercase().as_str() {
+        "webp" => "webp",
+        "tif" | "tiff" => "tiff",
+        _ => return false,
+    };
+    let format = QByteArray::from(format);
+    cpp!(unsafe [format as "QByteArray"] -> bool as "bool" {
+        return !QImageReader::supportedImageFormats().contains(format);
+    })
+}
+
 pub fn is_ordinary_image_file(path: &str) -> bool {
     matches!(media_file_type(path), MediaFileType::Image)
 }
@@ -979,16 +994,23 @@ pub fn image_data_to_base64(w: u32, h: u32, s: u32, data: &[u8]) -> QString {
     })
 }
 
-pub fn image_to_b64(img: QImage) -> QString {
-    cpp!(unsafe [img as "QImage"] -> QString as "QString" {
-        QByteArray byteArray;
-        QBuffer buffer(&byteArray);
-        buffer.open(QIODevice::WriteOnly);
-        img.save(&buffer, "JPEG", 50);
-        QString b64("data:image/jpg;base64,");
-        b64.append(QString::fromLatin1(byteArray.toBase64().data()));
-        return b64;
-    })
+/// A JPEG, or a PNG for an image past the 65535 pixels each way that a JPEG holds.
+pub fn image_to_b64(img: QImage) -> anyhow::Result<QString> {
+    let encoded = cpp!(unsafe [img as "QImage"] -> QString as "QString" {
+        for (const char *format : {"JPEG", "PNG"}) {
+            QByteArray byteArray;
+            QBuffer buffer(&byteArray);
+            buffer.open(QIODevice::WriteOnly);
+            if (!img.save(&buffer, format, 50))
+                continue;
+            QString b64(qstrcmp(format, "PNG") ? "data:image/jpg;base64," : "data:image/png;base64,");
+            b64.append(QString::fromLatin1(byteArray.toBase64().data()));
+            return b64;
+        }
+        return QString();
+    });
+    anyhow::ensure!(!encoded.is_empty(), "Qt could not encode the preview");
+    Ok(encoded)
 }
 
 pub fn empty_qjsvalue() -> QJSValue {
