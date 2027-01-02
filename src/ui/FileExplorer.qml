@@ -16,6 +16,7 @@ Item {
 
     property var afcClient: null
     required property string udid
+    required property double connectionId
     property bool useAfc2: false
 
     property bool favEnabled: true
@@ -246,6 +247,7 @@ Item {
         if (isHouseArrest) {
             ioManager.start_export_with_hause_arrest_afc(
                 root.udid,
+                root.connectionId,
                 jobId,
                 [remotePath],
                 destinationDir,
@@ -254,6 +256,7 @@ Item {
         } else if (root.useAfc2) {
             ioManager.start_export_with_afc2(
                 root.udid,
+                root.connectionId,
                 jobId,
                 [remotePath],
                 destinationDir,
@@ -261,10 +264,12 @@ Item {
         } else {
             ioManager.start_export(
                 root.udid,
+                root.connectionId,
                 jobId,
                 [remotePath],
                 destinationDir,
-                false)
+                false,
+                "")
         }
     }
 
@@ -349,11 +354,11 @@ Item {
             destinationDir
         )
         if (isHouseArrest)
-            ioManager.start_export_with_hause_arrest_afc(root.udid, jobId, paths, destinationDir, afcClient.bundle_id, allowDirectoryExport)
+            ioManager.start_export_with_hause_arrest_afc(root.udid, root.connectionId, jobId, paths, destinationDir, afcClient.bundle_id, allowDirectoryExport)
         else if (root.useAfc2)
-            ioManager.start_export_with_afc2(root.udid, jobId, paths, destinationDir, allowDirectoryExport)
+            ioManager.start_export_with_afc2(root.udid, root.connectionId, jobId, paths, destinationDir, allowDirectoryExport)
         else
-            ioManager.start_export(root.udid, jobId, paths, destinationDir, allowDirectoryExport)
+            ioManager.start_export(root.udid, root.connectionId, jobId, paths, destinationDir, allowDirectoryExport, "")
     }
 
     function startImport(localPaths) {
@@ -375,11 +380,11 @@ Item {
             destinationPath
         )
         if (isHouseArrest)
-            ioManager.start_import_with_hause_arrest_afc(root.udid, jobId, localPaths, destinationPath, afcClient.bundle_id)
+            ioManager.start_import_with_hause_arrest_afc(root.udid, root.connectionId, jobId, localPaths, destinationPath, afcClient.bundle_id)
         else if (root.useAfc2)
-            ioManager.start_import_with_afc2(root.udid, jobId, localPaths, destinationPath)
+            ioManager.start_import_with_afc2(root.udid, root.connectionId, jobId, localPaths, destinationPath)
         else
-            ioManager.start_import(root.udid, jobId, localPaths, destinationPath)
+            ioManager.start_import(root.udid, root.connectionId, jobId, localPaths, destinationPath)
     }
 
     Connections {

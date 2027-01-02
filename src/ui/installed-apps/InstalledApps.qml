@@ -353,6 +353,7 @@ Item {
 
                             anchors.fill: parent
                             udid: root.device.info["UniqueDeviceID"]
+                            connectionId: root.device.connectionId
                             afcClient: root.houseArrestAfcClient
                             rootPath: "/Documents"
                             favEnabled: false

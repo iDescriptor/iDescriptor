@@ -45,6 +45,7 @@ pub mod jailbroken;
 pub mod list_model;
 pub mod media_decoder;
 pub mod media_streamer;
+pub mod music_manager;
 pub mod native;
 pub mod network_device_provider;
 pub mod platform;
@@ -62,6 +63,7 @@ pub mod springboard_services;
 pub mod status_window_controller;
 pub mod system_appearance;
 pub mod transfer_speed_tester;
+mod transfers;
 #[cfg(not(debug_assertions))]
 pub mod ui_qrc;
 pub mod updater;

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use crate::gallery::Query;
+use crate::music_manager::MusicManager;
 use crate::service_manager::ServiceManager;
 use crate::springboard_services::SpringBoardServices;
 use crate::transfer_speed_tester::TransferSpeedTester;
@@ -10,14 +11,19 @@ use crate::{RUNTIME, device_ctx};
 use crate::utils::{empty_qjsvalue, engine_ptr_new_object, vend_app_documents};
 
 use crate::{afc_services::AfcServices, qt_threading::QtThreading, run_sync};
+use anyhow::Context;
 use idevice::IdeviceService;
 use idevice::afc::AfcClient;
+use idevice::atc::AtcClient;
+use idevice::music::MusicClient;
 use idevice::{provider::IdeviceProvider, springboardservices::SpringBoardServicesClient};
 use macros::QtThreading;
 use qmetaobject::{QJSValue, prelude::*};
 use std::ffi::c_void;
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::sync::Mutex;
+use tokio::time::timeout;
 
 /*
     we need this because qml side
@@ -42,6 +48,9 @@ pub struct ServiceFactory {
         qt_method!(fn(&self, udid: QString, connection_id: u64) -> QJSValue),
     create_transfer_speed_tester:
         qt_method!(fn(&self, udid: QString, connection_id: u64) -> QJSValue),
+    create_music_manager:
+        qt_method!(fn(&self, udid: QString, connection_id: u64, request_id: QString)),
+    musicManagerCreated: qt_signal!(manager: QJSValue, request_id: QString, error: QString),
 
     houseArrestAfcClientCreated: qt_signal!(client: QJSValue, udid: QString, connection_id: u64, bundle_id: QString),
 }
@@ -248,6 +257,54 @@ impl ServiceFactory {
                 empty_qjsvalue()
             }
         }
+    }
+
+    fn create_music_manager(&self, udid: QString, connection_id: u64, request_id: QString) {
+        let qt = self.qt_thread();
+        RUNTIME.spawn(async move {
+            let result: anyhow::Result<_> = async {
+                let device = device_ctx::get_device_for_connection_opt(udid, connection_id)
+                    .await
+                    .context("Device disconnected")?;
+                let atc = timeout(Duration::from_secs(20), async {
+                    AtcClient::connect(device.provider.lock().await.as_ref()).await
+                })
+                .await
+                .context("Timed out opening the music sync service")??;
+                let afc = AfcClient::connect(device.provider.lock().await.as_ref())
+                    .await
+                    .context("Couldn't create AfcClient")?;
+                Ok(MusicClient::new(afc, atc))
+            }
+            .await;
+
+            qt.queue(move |factory| {
+                let manager = result.and_then(|music| {
+                    let engine = factory
+                        .engine_ptr
+                        .filter(|p| !p.is_null())
+                        .context("QML engine unavailable")?;
+                    let manager = MusicManager::new(music);
+                    Ok(engine_ptr_new_object(
+                        engine,
+                        qmetaobject::into_leaked_cpp_ptr(manager),
+                    ))
+                });
+                match manager {
+                    Ok(manager) => {
+                        factory.musicManagerCreated(manager, request_id, QString::default())
+                    }
+                    Err(err) => {
+                        log::warn!("Could not initialize Music Manager: {err:#}");
+                        factory.musicManagerCreated(
+                            empty_qjsvalue(),
+                            request_id,
+                            format!("{err:#}").into(),
+                        );
+                    }
+                }
+            });
+        });
     }
 
     fn create_transfer_speed_tester(&self, udid: QString, connection_id: u64) -> QJSValue {

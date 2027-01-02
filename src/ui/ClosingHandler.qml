@@ -12,12 +12,29 @@ Item {
     id: root
 
     property var pendingWindow: null
+    property var pendingExitWindow: null
     property string pendingScope: ""
     property string activeCategory: ""
     property var approvedCategories: []
     property bool retryCloseAfterDialog: false
-    property bool waitingForFlashStop: false
+    property bool waitingForWorker: false
     property bool flashCancelFailed: false
+    property var syncingMusicWindows: []
+
+    // A disconnected phone may already be absent from DeviceContext while
+    // its last sync is still finishing.
+    function musicSyncChanged(win) {
+        const active = root.syncingMusicWindows.filter(w => w && w !== win)
+        if (win.syncing)
+            active.push(win)
+        root.syncingMusicWindows = active
+        if (!win.syncing)
+            Qt.callLater(root.checkMusicStopped)
+    }
+
+    function musicWindowsFor(scope, win) {
+        return root.syncingMusicWindows.filter(w => w && (scope === "*" || w === win))
+    }
 
     function scopeIncludes(scope, category) {
         return scope === "*" || scope === category
@@ -27,36 +44,42 @@ Item {
         return root.approvedCategories.indexOf(category) !== -1
     }
 
-    function nextActiveCategory(scope) {
+    function nextActiveCategory(scope, targetWindow) {
         if (root.scopeIncludes(scope, "backup")
                 && !root.categoryWasApproved("backup")
                 && backupManager.has_active_tasks())
             return "backup"
 
-        if (root.scopeIncludes(scope, "io_manager")
-                && !root.categoryWasApproved("io_manager")
-                && ioManager.has_active_tasks())
+        if ((scope === "music" && targetWindow.backingUp)
+                || (root.scopeIncludes(scope, "io_manager") && ioManager.has_active_tasks()))
             return "io_manager"
 
         if (root.scopeIncludes(scope, "flash") && FlashManager.busy)
             return "flash"
+
+        if (root.scopeIncludes(scope, "music")
+                && root.musicWindowsFor(scope, targetWindow).length)
+            return "music"
 
         return ""
     }
 
     function resetPendingClose() {
         root.pendingWindow = null
+        root.pendingExitWindow = null
         root.pendingScope = ""
         root.activeCategory = ""
         root.approvedCategories = []
         root.retryCloseAfterDialog = false
-        root.waitingForFlashStop = false
+        root.waitingForWorker = false
         root.flashCancelFailed = false
     }
 
     function handler(scope, closeEvent, targetWindow) {
         // A second close request can arrive while another window owns the prompt.
-        if (closingDialog.visible) {
+        if (closingDialog.visible || (root.pendingWindow && root.pendingWindow !== targetWindow)) {
+            if (scope === "*" && root.pendingScope !== "*")
+                root.pendingExitWindow = targetWindow
             closeEvent.accepted = false
             return true
         }
@@ -66,10 +89,16 @@ Item {
         if (!continuingClose)
             root.approvedCategories = []
 
-        const category = root.nextActiveCategory(scope)
+        const category = root.nextActiveCategory(scope, targetWindow)
         if (category === "") {
-            if (root.pendingWindow === targetWindow)
+            if (root.pendingWindow === targetWindow) {
+                const exitWindow = root.pendingExitWindow
                 root.resetPendingClose()
+                if (exitWindow) {
+                    // Retry through the app close handler to check remaining operations.
+                    Qt.callLater(function () { exitWindow.close() })
+                }
+            }
             return false
         }
 
@@ -81,9 +110,11 @@ Item {
         root.activeCategory = category
         root.retryCloseAfterDialog = false
         root.flashCancelFailed = false
-        root.waitingForFlashStop = category === "flash" && !!FlashManager.state.cancellationRequested
+        root.waitingForWorker = category === "flash" && !!FlashManager.state.cancellationRequested
         closingDialog.parent = targetWindow.contentItem
         closingDialog.open()
+        if (scope === "music" && !DeviceContext.getDevice(targetWindow.udid))
+            root.cancelCurrentCategory()
         return true
     }
 
@@ -93,27 +124,41 @@ Item {
     }
 
     function cancelCurrentCategory() {
-        if (root.waitingForFlashStop)
+        if (root.waitingForWorker)
             return
+        if (root.activeCategory === "music") {
+            root.waitingForWorker = true
+            for (const win of root.musicWindowsFor(root.pendingScope, root.pendingWindow))
+                win.backend.cancel()
+            root.checkMusicStopped()
+            return
+        }
         if (root.activeCategory === "flash") {
             if (!FlashManager.busy) {
                 root.retryCloseAfterDialog = true
                 closingDialog.close()
                 return
             }
-            root.waitingForFlashStop = true
+            root.waitingForWorker = true
             if (!FlashManager.cancel_flash()) {
-                root.waitingForFlashStop = false
+                root.waitingForWorker = false
                 root.flashCancelFailed = true
             }
             // A cancellation request is not completion. Do not approve this
             // category or retry closing until the worker actually finishes.
             return
         }
+        if (root.activeCategory === "io_manager") {
+            root.waitingForWorker = true
+            if (root.pendingScope === "music")
+                ioManager.cancel_job(root.pendingWindow.backupJob)
+            else
+                ioManager.cancel_all_jobs()
+            root.checkTransfersStopped()
+            return
+        }
         if (root.activeCategory === "backup")
             backupManager.cancel_all_operations()
-        else if (root.activeCategory === "io_manager")
-            ioManager.cancel_all_jobs()
 
         const approved = root.approvedCategories.slice()
         approved.push(root.activeCategory)
@@ -122,13 +167,43 @@ Item {
         closingDialog.close()
     }
 
+    function checkTransfersStopped() {
+        if (root.activeCategory !== "io_manager" || !root.waitingForWorker)
+            return
+        if (root.pendingScope === "music" ? root.pendingWindow.backingUp : ioManager.has_active_tasks())
+            return
+        root.waitingForWorker = false
+        root.retryCloseAfterDialog = true
+        closingDialog.close()
+    }
+
+    Connections {
+        target: ioManager
+        function onExportJobFinished() {
+            Qt.callLater(root.checkTransfersStopped)
+        }
+        function onImportJobFinished() {
+            Qt.callLater(root.checkTransfersStopped)
+        }
+    }
+
+    function checkMusicStopped() {
+        if (root.activeCategory !== "music" || !root.waitingForWorker)
+            return
+        if (root.musicWindowsFor(root.pendingScope, root.pendingWindow).length)
+            return
+        root.waitingForWorker = false
+        root.retryCloseAfterDialog = true
+        closingDialog.close()
+    }
+
     Connections {
         target: FlashManager
 
         function onFlashFinished(success, cancelled, error) {
-            if (root.activeCategory !== "flash" || !root.waitingForFlashStop)
+            if (root.activeCategory !== "flash" || !root.waitingForWorker)
                 return
-            root.waitingForFlashStop = false
+            root.waitingForWorker = false
             root.retryCloseAfterDialog = true
             closingDialog.close()
         }
@@ -141,7 +216,7 @@ Item {
         anchors.centerIn: parent
         width: Math.min(460, parent ? parent.width - 48 : 460)
         standardButtons: Dialog.NoButton
-        closePolicy: root.waitingForFlashStop ? Popup.NoAutoClose : Popup.CloseOnEscape
+        closePolicy: root.waitingForWorker ? Popup.NoAutoClose : Popup.CloseOnEscape
 
         onClosed: {
             if (!root.retryCloseAfterDialog) {
@@ -162,10 +237,13 @@ Item {
 
             Label {
                 Layout.fillWidth: true
-                text: root.activeCategory === "flash"
-                    ? (root.waitingForFlashStop ? qsTr("Stopping Firmware Restore") : qsTr("Firmware Restore Is Running"))
+                text: root.activeCategory === "music"
+                    ? (root.waitingForWorker ? qsTr("Stopping Music Sync") : qsTr("Music Sync Is Running"))
+                    : root.activeCategory === "flash"
+                    ? (root.waitingForWorker ? qsTr("Stopping Firmware Restore") : qsTr("Firmware Restore Is Running"))
                     : root.activeCategory === "backup"
                     ? qsTr("Backup Operations Are Running")
+                    : root.pendingScope === "music" ? qsTr("Music Backup Is Running")
                     : qsTr("File Transfers Are Running")
                 color: Theme.text
                 font.pixelSize: 20
@@ -176,8 +254,15 @@ Item {
             Label {
                 Layout.fillWidth: true
                 text: {
+                    if (root.activeCategory === "music") {
+                        if (root.waitingForWorker)
+                            return qsTr("Keep the device connected. This window will close when the current music sync finishes.")
+                        return root.pendingScope === "*"
+                            ? qsTr("Stop pending music operations and quit after the current syncs finish?")
+                            : qsTr("Stop pending music operations and close this window after the current sync finishes?")
+                    }
                     if (root.activeCategory === "flash") {
-                        if (root.waitingForFlashStop)
+                        if (root.waitingForWorker)
                             return qsTr("Cancellation requested. Keep the device connected while the restore reaches a stopping point. This window will close when the restore has stopped.")
                         if (root.flashCancelFailed)
                             return qsTr("The cancellation request could not be sent. Keep this window open and try again.")
@@ -193,6 +278,10 @@ Item {
                             : qsTr("A backup or restore is still in progress. Closing this window will cancel it. Do you want to cancel the active backup tasks and close?")
                     }
 
+                    if (root.waitingForWorker)
+                        return qsTr("Waiting for file transfers to stop…")
+                    if (root.pendingScope === "music")
+                        return qsTr("Cancel this music backup and close the window? The incomplete backup will be removed.")
                     return root.pendingScope === "*"
                         ? qsTr("One or more file transfers are still in progress. Quitting now will cancel them. Do you want to cancel the active transfers and quit?")
                         : qsTr("One or more file transfers are still in progress. Closing this window will cancel them. Do you want to cancel the active transfers and close?")
@@ -216,14 +305,14 @@ Item {
 
                 Button {
                     text: qsTr("Keep Working")
-                    enabled: !root.waitingForFlashStop
+                    enabled: !root.waitingForWorker
                     onClicked: root.keepWorking()
                 }
 
                 Button {
-                    enabled: !root.waitingForFlashStop
+                    enabled: !root.waitingForWorker
                         && (root.activeCategory !== "flash" || !FlashManager.busy || !!FlashManager.state.canCancel)
-                    text: root.waitingForFlashStop ? qsTr("Cancelling…")
+                    text: root.waitingForWorker ? qsTr("Cancelling…")
                         : root.activeCategory === "flash"
                         ? (root.pendingScope === "*" ? qsTr("Cancel Restore and Quit") : qsTr("Cancel Restore and Close"))
                         : root.pendingScope === "*"

@@ -32,15 +32,21 @@ use tokio::{
 
 pub static DEFAULT_CHUNK_SIZE: usize = 1024 * 1024;
 
+use crate::transfers::music_backup;
+
 #[derive(QObject, Default, QtThreading)]
 #[allow(non_snake_case)]
 pub struct IOManager {
     base: qt_base_class!(trait QObject),
     jobs: Arc<Mutex<HashMap<String, Arc<AtomicBool>>>>,
+    start_music_backup: qt_method!(
+        fn(&self, udid: QString, connection: i64, job_id: QString, destination_dir: QString)
+    ),
     start_gallery_export: qt_method!(
         fn(
             &self,
             udid: QString,
+            connection: i64,
             job_id: QString,
             device_paths: QStringList,
             destination_dir: QString,
@@ -50,16 +56,19 @@ pub struct IOManager {
         fn(
             &self,
             udid: QString,
+            connection: i64,
             job_id: QString,
             device_paths: QStringList,
             destination_dir: QString,
             allow_directories: bool,
+            output_name: QString,
         )
     ),
     start_export_with_afc2: qt_method!(
         fn(
             &self,
             udid: QString,
+            connection: i64,
             job_id: QString,
             device_paths: QStringList,
             destination_dir: QString,
@@ -70,6 +79,7 @@ pub struct IOManager {
         fn(
             &self,
             udid: QString,
+            connection: i64,
             job_id: QString,
             device_paths: QStringList,
             destination_dir: QString,
@@ -81,6 +91,7 @@ pub struct IOManager {
         fn(
             &self,
             udid: QString,
+            connection: i64,
             job_id: QString,
             local_paths: QStringList,
             destination_dir: QString,
@@ -90,6 +101,7 @@ pub struct IOManager {
         fn(
             &self,
             udid: QString,
+            connection: i64,
             job_id: QString,
             local_paths: QStringList,
             destination_dir: QString,
@@ -99,6 +111,7 @@ pub struct IOManager {
         fn(
             &self,
             udid: QString,
+            connection: i64,
             job_id: QString,
             local_paths: QStringList,
             destination_dir: QString,
@@ -146,23 +159,29 @@ pub struct IOManager {
     ),
 }
 
-struct TransferItemResult {
-    success: bool,
-    bytes_transferred: i64,
-    destination_path: String,
-    error_message: Option<String>,
+pub(crate) struct TransferItemResult {
+    pub(crate) success: bool,
+    pub(crate) bytes_transferred: i64,
+    pub(crate) destination_path: String,
+    pub(crate) error_message: Option<String>,
 }
 
-struct RemoteExportFile {
-    remote_path: String,
-    relative_path: PathBuf,
-    info: FileInfo,
+pub(crate) struct RemoteExportFile {
+    pub(crate) remote_path: String,
+    pub(crate) relative_path: PathBuf,
+    pub(crate) info: FileInfo,
 }
 
-struct DirectoryExportManifest {
-    directories: Vec<PathBuf>,
-    files: Vec<RemoteExportFile>,
-    total_bytes: i64,
+pub(crate) struct DirectoryExportManifest {
+    pub(crate) directories: Vec<PathBuf>,
+    pub(crate) files: Vec<RemoteExportFile>,
+    pub(crate) total_bytes: i64,
+}
+
+enum ExportMode {
+    Files { output_name: String },
+    Gallery,
+    MusicBackup,
 }
 
 enum AfcKind {
@@ -182,21 +201,44 @@ impl AfcKind {
 }
 
 impl IOManager {
+    fn start_music_backup(
+        &self,
+        udid: QString,
+        connection: i64,
+        job_id: QString,
+        destination_dir: QString,
+    ) {
+        let mut paths = QStringList::default();
+        paths.push(QString::from("iTunes_Control"));
+        self.spawn_export(
+            udid,
+            connection,
+            job_id,
+            paths,
+            destination_dir,
+            AfcKind::Standard,
+            false,
+            ExportMode::MusicBackup,
+        );
+    }
+
     fn start_gallery_export(
         &self,
         udid: QString,
+        connection: i64,
         job_id: QString,
         device_paths: QStringList,
         destination_dir: QString,
     ) {
         self.spawn_export(
             udid,
+            connection,
             job_id,
             device_paths,
             destination_dir,
             AfcKind::Standard,
             false,
-            true,
+            ExportMode::Gallery,
         );
     }
 
@@ -211,25 +253,34 @@ impl IOManager {
     fn start_export(
         &self,
         udid: QString,
+        connection: i64,
         job_id: QString,
         device_paths: QStringList,
         destination_dir: QString,
         allow_directories: bool,
+        output_name: QString,
     ) {
+        let output_name = if device_paths.len() == 1 {
+            output_name.to_string()
+        } else {
+            String::new()
+        };
         self.spawn_export(
             udid,
+            connection,
             job_id,
             device_paths,
             destination_dir,
             AfcKind::Standard,
             allow_directories,
-            false,
+            ExportMode::Files { output_name },
         );
     }
 
     fn start_export_with_afc2(
         &self,
         udid: QString,
+        connection: i64,
         job_id: QString,
         device_paths: QStringList,
         destination_dir: QString,
@@ -237,18 +288,22 @@ impl IOManager {
     ) {
         self.spawn_export(
             udid,
+            connection,
             job_id,
             device_paths,
             destination_dir,
             AfcKind::Afc2,
             allow_directories,
-            false,
+            ExportMode::Files {
+                output_name: String::new(),
+            },
         );
     }
 
     fn start_export_with_hause_arrest_afc(
         &self,
         udid: QString,
+        connection: i64,
         job_id: QString,
         device_paths: QStringList,
         destination_dir: QString,
@@ -257,24 +312,29 @@ impl IOManager {
     ) {
         self.spawn_export(
             udid,
+            connection,
             job_id,
             device_paths,
             destination_dir,
             AfcKind::HouseArrest(hause_arrest_afc.to_string()),
             allow_directories,
-            false,
+            ExportMode::Files {
+                output_name: String::new(),
+            },
         );
     }
 
     fn start_import(
         &self,
         udid: QString,
+        connection: i64,
         job_id: QString,
         local_paths: QStringList,
         destination_dir: QString,
     ) {
         self.spawn_import(
             udid,
+            connection,
             job_id,
             local_paths,
             destination_dir,
@@ -285,16 +345,25 @@ impl IOManager {
     fn start_import_with_afc2(
         &self,
         udid: QString,
+        connection: i64,
         job_id: QString,
         local_paths: QStringList,
         destination_dir: QString,
     ) {
-        self.spawn_import(udid, job_id, local_paths, destination_dir, AfcKind::Afc2);
+        self.spawn_import(
+            udid,
+            connection,
+            job_id,
+            local_paths,
+            destination_dir,
+            AfcKind::Afc2,
+        );
     }
 
     fn start_import_with_hause_arrest_afc(
         &self,
         udid: QString,
+        connection: i64,
         job_id: QString,
         local_paths: QStringList,
         destination_dir: QString,
@@ -302,6 +371,7 @@ impl IOManager {
     ) {
         self.spawn_import(
             udid,
+            connection,
             job_id,
             local_paths,
             destination_dir,
@@ -331,12 +401,13 @@ impl IOManager {
     fn spawn_export(
         &self,
         udid: QString,
+        connection: i64,
         job_id: QString,
         device_paths: QStringList,
         destination_dir: QString,
         afc_kind: AfcKind,
         allow_directories: bool,
-        gallery_export: bool,
+        mode: ExportMode,
     ) {
         let udid = udid.to_string();
         let job_id = job_id.to_string();
@@ -358,7 +429,7 @@ impl IOManager {
             debug!(
                 "IOManager export creating AFC client: job_id={job_id} udid={udid} afc={afc_kind_description}"
             );
-            let mut afc = match create_afc_client(&udid, afc_kind).await {
+            let mut afc = match create_afc_client(&udid, connection, afc_kind).await {
                 Ok(afc) => {
                     debug!("IOManager export AFC client ready: job_id={job_id}");
                     afc
@@ -367,8 +438,16 @@ impl IOManager {
                     error!(
                         "IOManager export failed to create AFC client: job_id={job_id} udid={udid} afc={afc_kind_description}: {err}"
                     );
-                    finish_export_job(&qt_thread, job_id.clone(), true, 0, 0, 0);
                     unregister_job(&jobs, &job_id);
+                    if matches!(mode, ExportMode::MusicBackup)
+                        && let Some(path) = items.first()
+                        && !cancel_flag.load(Ordering::Relaxed)
+                    {
+                        emit_export_error(&qt_thread, &job_id, path, format!("{err:#}"));
+                        finish_export_job(&qt_thread, job_id.clone(), false, 0, 1, 0);
+                    } else {
+                        finish_export_job(&qt_thread, job_id.clone(), true, 0, 0, 0);
+                    }
                     return;
                 }
             };
@@ -382,7 +461,7 @@ impl IOManager {
                 jobs,
                 cancel_flag,
                 allow_directories,
-                gallery_export,
+                mode,
             )
             .await;
         });
@@ -391,6 +470,7 @@ impl IOManager {
     fn spawn_import(
         &self,
         udid: QString,
+        connection: i64,
         job_id: QString,
         local_paths: QStringList,
         destination_dir: QString,
@@ -416,7 +496,7 @@ impl IOManager {
             debug!(
                 "IOManager import creating AFC client: job_id={job_id} udid={udid} afc={afc_kind_description}"
             );
-            let mut afc = match create_afc_client(&udid, afc_kind).await {
+            let mut afc = match create_afc_client(&udid, connection, afc_kind).await {
                 Ok(afc) => {
                     debug!("IOManager import AFC client ready: job_id={job_id}");
                     afc
@@ -425,8 +505,8 @@ impl IOManager {
                     error!(
                         "IOManager import failed to create AFC client: job_id={job_id} udid={udid} afc={afc_kind_description}: {err}"
                     );
-                    finish_import_job(&qt_thread, job_id.clone(), true, 0, 0, 0);
                     unregister_job(&jobs, &job_id);
+                    finish_import_job(&qt_thread, job_id.clone(), true, 0, 0, 0);
                     return;
                 }
             };
@@ -463,10 +543,14 @@ fn qstring_list_to_vec(paths: QStringList) -> Vec<String> {
     paths.into_iter().map(|path| path.to_string()).collect()
 }
 
-async fn create_afc_client(udid: &str, afc_kind: AfcKind) -> anyhow::Result<AfcClient> {
+async fn create_afc_client(
+    udid: &str,
+    connection: i64,
+    afc_kind: AfcKind,
+) -> anyhow::Result<AfcClient> {
     let afc_kind_description = afc_kind.description();
     debug!("IOManager resolving device for AFC client: udid={udid} afc={afc_kind_description}");
-    let device = device_ctx::get_device_opt(udid)
+    let device = device_ctx::get_device_for_connection_opt(udid, connection.try_into()?)
         .await
         .ok_or_else(|| anyhow::anyhow!("device {udid} not found"))?;
 
@@ -489,7 +573,7 @@ async fn handle_start_export(
     jobs: Arc<Mutex<HashMap<String, Arc<AtomicBool>>>>,
     cancel_flag: Arc<AtomicBool>,
     allow_directories: bool,
-    gallery_export: bool,
+    mode: ExportMode,
 ) {
     let mut successful = 0_i32;
     let mut failed = 0_i32;
@@ -517,7 +601,7 @@ async fn handle_start_export(
             &qt_thread,
             &cancel_flag,
             allow_directories,
-            gallery_export,
+            &mode,
         )
         .await
         {
@@ -544,23 +628,14 @@ async fn handle_start_export(
                 error!(
                     "IOManager export item failed: job_id={job_id} device_path={device_path}: {err}"
                 );
-                let file_name = file_name_for_path(&device_path);
-                let job_id_signal = job_id.clone();
-                qt_thread.queue(move |mgr| {
-                    mgr.exportItemFinished(
-                        QString::from(job_id_signal),
-                        QString::from(file_name),
-                        QString::default(),
-                        false,
-                        0,
-                        QString::from(err),
-                    );
-                });
+                emit_export_error(&qt_thread, &job_id, &device_path, err);
             }
         }
     }
 
-    cancelled |= cancel_flag.load(Ordering::Relaxed);
+    cancelled |= cancel_flag.load(Ordering::Relaxed)
+        && !(matches!(mode, ExportMode::MusicBackup) && successful == 1);
+    unregister_job(&jobs, &job_id);
     finish_export_job(
         &qt_thread,
         job_id.clone(),
@@ -572,7 +647,6 @@ async fn handle_start_export(
     info!(
         "IOManager export job finished: job_id={job_id} cancelled={cancelled} successful={successful} failed={failed} total_bytes={total_bytes}"
     );
-    unregister_job(&jobs, &job_id);
 }
 
 async fn handle_start_import(
@@ -652,6 +726,8 @@ async fn handle_start_import(
         }
     }
 
+    cancelled |= cancel_flag.load(Ordering::Relaxed);
+    unregister_job(&jobs, &job_id);
     finish_import_job(
         &qt_thread,
         job_id.clone(),
@@ -663,7 +739,44 @@ async fn handle_start_import(
     info!(
         "IOManager import job finished: job_id={job_id} cancelled={cancelled} successful={successful} failed={failed} total_bytes={total_bytes}"
     );
-    unregister_job(&jobs, &job_id);
+}
+
+fn export_filename(output_name: &str, device_path: &str) -> String {
+    let original = file_name_for_path(device_path);
+    if output_name.is_empty() {
+        return original;
+    }
+    let ext = Path::new(&original)
+        .extension()
+        .and_then(|ext| ext.to_str());
+    let requested_stem = if ext.is_some() {
+        output_name
+            .rsplit_once('.')
+            .map_or(output_name, |(stem, _)| stem)
+    } else {
+        output_name
+    };
+    let mut stem = utils::safe_path_segment(requested_stem);
+    // Reserve room for the extension and a collision suffix, including for UTF-8 tags.
+    while stem.len() > 220 {
+        stem.pop();
+    }
+    let stem = stem.trim_end_matches([' ', '.']);
+    if stem.is_empty() {
+        return original;
+    }
+    let first = stem
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .to_ascii_uppercase();
+    let reserved = matches!(first.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || ((first.starts_with("COM") || first.starts_with("LPT"))
+            && first.len() == 4
+            && first.as_bytes()[3].is_ascii_digit());
+    let suffix = ext.map(|ext| format!(".{ext}")).unwrap_or_default();
+    format!("{}{stem}{suffix}", if reserved { "_" } else { "" })
 }
 
 async fn export_single_item(
@@ -674,28 +787,45 @@ async fn export_single_item(
     qt_thread: &QtThread<IOManager>,
     cancel_flag: &Arc<AtomicBool>,
     allow_directories: bool,
-    gallery_export: bool,
+    mode: &ExportMode,
 ) -> Result<TransferItemResult, String> {
     fs::create_dir_all(destination_dir)
         .await
         .map_err(|e| format!("Failed to create destination directory {destination_dir}: {e}"))?;
 
+    if matches!(mode, ExportMode::MusicBackup) {
+        return music_backup::export(
+            afc,
+            Path::new(destination_dir),
+            cancel_flag,
+            |name, done, total| emit_progress(qt_thread, job_id, name, done, total),
+        )
+        .await
+        .map_err(|e| format!("{e:#}"));
+    }
+
     let resolved = afc
         .get_file_info_resolved(device_path.to_string())
         .await
         .map_err(|e| format!("Failed to resolve device path {device_path}: {e}"))?;
+    let file_name = match mode {
+        ExportMode::Files { output_name } if resolved.info.st_ifmt != "S_IFDIR" => {
+            export_filename(output_name, device_path)
+        }
+        _ => file_name_for_path(device_path),
+    };
     let resolved_path = resolved.resolved_path;
     let info = resolved.info;
 
-    let file_name = file_name_for_path(device_path);
-    let (staged_file, local_file) = if gallery_export && info.st_ifmt != "S_IFDIR" {
-        let (staged, file) = StagedFile::create_in(Path::new(destination_dir))
-            .await
-            .map_err(|error| format!("Failed to create gallery temporary file: {error}"))?;
-        (Some(staged), Some(file))
-    } else {
-        (None, None)
-    };
+    let (staged_file, local_file) =
+        if matches!(mode, ExportMode::Gallery) && info.st_ifmt != "S_IFDIR" {
+            let (staged, file) = StagedFile::create_in(Path::new(destination_dir))
+                .await
+                .map_err(|error| format!("Failed to create export temporary file: {error}"))?;
+            (Some(staged), Some(file))
+        } else {
+            (None, None)
+        };
     let output_path = if let Some(staged) = staged_file.as_ref() {
         staged.path().to_path_buf()
     } else {
@@ -728,13 +858,9 @@ async fn export_single_item(
         &resolved_path,
         &output_path,
         &info,
-        job_id,
-        qt_thread,
-        &file_name,
-        0,
-        info.size as i64,
         cancel_flag,
         local_file,
+        |done| emit_progress(qt_thread, job_id, &file_name, done, info.size as i64),
     )
     .await?;
 
@@ -749,7 +875,7 @@ async fn export_single_item(
         }
         if transferred as u64 != info.size as u64 {
             return Err(format!(
-                "Incomplete gallery download: expected {} bytes, received {transferred}",
+                "Incomplete download: expected {} bytes, received {transferred}",
                 info.size
             ));
         }
@@ -788,7 +914,7 @@ async fn export_directory(
     qt_thread: &QtThread<IOManager>,
     cancel_flag: &Arc<AtomicBool>,
 ) -> Result<TransferItemResult, String> {
-    let manifest = build_directory_export_manifest(afc, device_path, cancel_flag).await?;
+    let manifest = build_directory_export_manifest(afc, device_path, cancel_flag, true).await?;
     let output_path_str = output_path.to_string_lossy().to_string();
 
     for relative_directory in &manifest.directories {
@@ -831,13 +957,17 @@ async fn export_directory(
             &file.remote_path,
             &local_path,
             &file.info,
-            job_id,
-            qt_thread,
-            progress_name,
-            transferred,
-            manifest.total_bytes,
             cancel_flag,
             None,
+            |done| {
+                emit_progress(
+                    qt_thread,
+                    job_id,
+                    progress_name,
+                    transferred.saturating_add(done),
+                    manifest.total_bytes,
+                )
+            },
         )
         .await?;
     }
@@ -852,10 +982,11 @@ async fn export_directory(
     })
 }
 
-async fn build_directory_export_manifest(
+pub(crate) async fn build_directory_export_manifest(
     afc: &mut AfcClient,
     device_path: &str,
     cancel_flag: &Arc<AtomicBool>,
+    follow_links: bool,
 ) -> Result<DirectoryExportManifest, String> {
     let mut manifest = DirectoryExportManifest {
         directories: vec![PathBuf::new()],
@@ -877,6 +1008,9 @@ async fn build_directory_export_manifest(
             .map_err(|err| format!("Failed to list directory {remote_directory}: {err}"))?;
 
         for name in entries {
+            if cancel_flag.load(Ordering::Relaxed) {
+                return Err("Export cancelled while enumerating directory".to_string());
+            }
             if name == "." || name == ".." {
                 continue;
             }
@@ -884,12 +1018,24 @@ async fn build_directory_export_manifest(
 
             let remote_path = remote_child_path(&remote_directory, &name);
             let relative_path = relative_directory.join(&name);
-            let resolved = afc
-                .get_file_info_resolved(&remote_path)
-                .await
-                .map_err(|err| format!("Failed to resolve {remote_path}: {err}"))?;
-            let resolved_path = resolved.resolved_path;
-            let info = resolved.info;
+            let (resolved_path, info) = if follow_links {
+                let resolved = afc
+                    .get_file_info_resolved(&remote_path)
+                    .await
+                    .map_err(|err| format!("Failed to resolve {remote_path}: {err}"))?;
+                (resolved.resolved_path, resolved.info)
+            } else {
+                let info = afc
+                    .get_file_info(&remote_path)
+                    .await
+                    .map_err(|e| e.to_string())?;
+                if !matches!(info.st_ifmt.as_str(), "S_IFDIR" | "S_IFREG")
+                    || name.contains([':', '\\'])
+                {
+                    return Err(format!("Unsupported backup entry: {remote_path}"));
+                }
+                (remote_path.clone(), info)
+            };
 
             if info.st_ifmt == "S_IFDIR" {
                 if ancestors.contains(&resolved_path) {
@@ -918,19 +1064,14 @@ async fn build_directory_export_manifest(
     Ok(manifest)
 }
 
-#[allow(clippy::too_many_arguments)]
-async fn export_remote_file(
+pub(crate) async fn export_remote_file(
     afc: &mut AfcClient,
     device_path: &str,
     output_path: &Path,
     info: &FileInfo,
-    job_id: &str,
-    qt_thread: &QtThread<IOManager>,
-    progress_name: &str,
-    progress_offset: i64,
-    progress_total: i64,
     cancel_flag: &Arc<AtomicBool>,
     local_file: Option<fs::File>,
+    progress: impl Fn(i64),
 ) -> Result<i64, String> {
     use tokio::io::AsyncReadExt;
 
@@ -939,7 +1080,7 @@ async fn export_remote_file(
         .open(device_path, AfcFopenMode::RdOnly)
         .await
         .map_err(|err| format!("Failed to open device file {device_path}: {err}"))?;
-    // A gallery temporary file is already reserved with create_new. Write through
+    // A staged file is already reserved with create_new. Write through
     // that handle instead of reopening its path and potentially truncating a replacement.
     let mut local = match local_file {
         Some(file) => file,
@@ -968,13 +1109,7 @@ async fn export_remote_file(
             .await
             .map_err(|err| format!("Failed to write to local file {output_path_str}: {err}"))?;
         transferred += read as i64;
-        emit_progress(
-            qt_thread,
-            job_id,
-            progress_name,
-            progress_offset.saturating_add(transferred),
-            progress_total,
-        );
+        progress(transferred);
     }
 
     let _ = remote.close().await;
@@ -1162,6 +1297,21 @@ fn emit_progress(
     });
 }
 
+fn emit_export_error(qt_thread: &QtThread<IOManager>, job_id: &str, path: &str, message: String) {
+    emit_export_item_finished(
+        qt_thread,
+        job_id,
+        path,
+        TransferItemResult {
+            success: false,
+            bytes_transferred: 0,
+            destination_path: String::new(),
+            error_message: Some(message),
+        },
+        false,
+    );
+}
+
 fn emit_export_item_finished(
     qt_thread: &QtThread<IOManager>,
     job_id: &str,
@@ -1262,10 +1412,8 @@ pub struct StagedFile {
 impl StagedFile {
     pub async fn create_in(destination: &Path) -> io::Result<(Self, fs::File)> {
         for _ in 0..8 {
-            let path = destination.join(format!(
-                ".idescriptor-gallery-{}.part",
-                uuid::Uuid::new_v4()
-            ));
+            let path =
+                destination.join(format!(".idescriptor-export-{}.part", uuid::Uuid::new_v4()));
             let mut options = fs::OpenOptions::new();
             options.write(true).create_new(true);
             #[cfg(unix)]
@@ -1278,7 +1426,7 @@ impl StagedFile {
         }
         Err(io::Error::new(
             io::ErrorKind::AlreadyExists,
-            "Could not reserve a unique gallery temporary file",
+            "Could not reserve a unique export temporary file",
         ))
     }
 
@@ -1293,7 +1441,7 @@ impl Drop for StagedFile {
             && error.kind() != io::ErrorKind::NotFound
         {
             log::warn!(
-                "Could not remove gallery temporary file {}: {error}",
+                "Could not remove export temporary file {}: {error}",
                 self.path.display()
             );
         }
@@ -1384,7 +1532,15 @@ pub async fn gallery_export_finalize(
         .map(|time| time.into_naive().date())
         .unwrap_or(creation_date);
     let filename = format!("{}_{original_name}", date.format("%Y-%m-%d"));
-    let base = destination.join(filename);
+    let path = finish_staged_file(staged_path, &destination.join(filename), cancelled).await?;
+    Ok(FinalizedExport { path, capture_time })
+}
+
+async fn finish_staged_file(
+    staged_path: &Path,
+    base: &Path,
+    cancelled: &AtomicBool,
+) -> io::Result<PathBuf> {
     for index in 0..1000 {
         if cancelled.load(Ordering::Relaxed) {
             return Err(io::Error::new(
@@ -1392,21 +1548,16 @@ pub async fn gallery_export_finalize(
                 "Export cancelled",
             ));
         }
-        let candidate = collision_path(&base, index);
+        let candidate = collision_path(base, index);
         match place_without_overwrite(staged_path, &candidate, cancelled).await {
-            Ok(()) => {
-                return Ok(FinalizedExport {
-                    path: candidate,
-                    capture_time,
-                });
-            }
+            Ok(()) => return Ok(candidate),
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
             Err(error) => return Err(error),
         }
     }
     Err(io::Error::new(
         io::ErrorKind::AlreadyExists,
-        "Too many gallery export filename collisions",
+        "Too many export filename collisions",
     ))
 }
 
@@ -1485,6 +1636,51 @@ async fn copy_without_overwrite(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn export_name_overrides_are_safe_and_keep_the_source_extension() {
+        let path = "iTunes_Control/Music/F60/FFWA.mp3";
+        assert_eq!(
+            export_filename("A/B - One:Two.mp3", path),
+            "A_B - One_Two.mp3"
+        );
+        assert_eq!(export_filename("", path), "FFWA.mp3");
+        assert_eq!(export_filename(".mp3", path), "FFWA.mp3");
+        assert_eq!(export_filename("CON.mp3", path), "_CON.mp3");
+        assert_eq!(export_filename("Song.wav", path), "Song.mp3");
+        assert_eq!(export_filename("Song", path), "Song.mp3");
+        assert_eq!(export_filename("Dr. Song.mp3", path), "Dr. Song.mp3");
+        assert_eq!(export_filename("Renamed", "/file"), "Renamed");
+        let long = export_filename(&format!("{}.mp3", "乐".repeat(300)), path);
+        assert!(long.ends_with(".mp3") && long.len() <= 224);
+    }
+
+    #[tokio::test]
+    async fn staged_export_keeps_original_bytes_and_never_overwrites() {
+        let directory =
+            std::env::temp_dir().join(format!("idescriptor-song-{}", uuid::Uuid::new_v4()));
+        fs::create_dir(&directory).await.unwrap();
+        let _guard = crate::utils::TempDirGuard::new(directory.clone());
+        let output = directory.join("Artist - Song.m4a");
+        fs::write(&output, b"existing").await.unwrap();
+        let (staged, mut writer) = StagedFile::create_in(&directory).await.unwrap();
+        writer.write_all(b"original audio").await.unwrap();
+        writer.flush().await.unwrap();
+        drop(writer);
+        let cancelled = AtomicBool::new(true);
+        assert!(
+            finish_staged_file(staged.path(), &output, &cancelled)
+                .await
+                .is_err()
+        );
+        cancelled.store(false, Ordering::Relaxed);
+        let actual = finish_staged_file(staged.path(), &output, &cancelled)
+            .await
+            .unwrap();
+        assert_eq!(actual, directory.join("Artist - Song (1).m4a"));
+        assert_eq!(fs::read(actual).await.unwrap(), b"original audio");
+        assert_eq!(fs::read(output).await.unwrap(), b"existing");
+    }
 
     #[test]
     fn gallery_times_use_aware_capture_then_safe_afc_fallbacks() {

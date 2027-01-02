@@ -100,7 +100,7 @@ Item {
         const jobId = QmlUtils.generate_uuid()
         const title = root.pendingExportTitle || qsTr("Exporting Files")
         App.StatusWindow.addProcess(jobId, title, "Export", paths.length, destinationDir)
-        ioManager.start_gallery_export(root.udid, jobId, paths, destinationDir)
+        ioManager.start_gallery_export(root.udid, root.device.connectionId, jobId, paths, destinationDir)
         root.pendingExportPaths = []
         root.pendingExportTitle = ""
     }

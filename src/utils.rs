@@ -658,6 +658,19 @@ pub enum MediaFileType {
     Unsupported,
 }
 
+pub fn safe_path_segment(name: &str) -> String {
+    name.chars()
+        .map(|ch| match ch {
+            '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '_',
+            ch if ch.is_control() => '_',
+            ch => ch,
+        })
+        .collect::<String>()
+        .trim()
+        .trim_matches('.')
+        .to_string()
+}
+
 pub fn media_file_type(path: &str) -> MediaFileType {
     let ext = path
         .rsplit_once('.')

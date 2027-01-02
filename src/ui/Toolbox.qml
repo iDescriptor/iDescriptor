@@ -269,7 +269,7 @@ Item {
     // 5 WirelessGalleryImport, 6 iFuse, 7 CableInfo, 8 NetworkDevices, 9 EnableDevMode,
     // 10 Restart, 11 Shutdown, 12 RecoveryMode, 13 EnableWifiConnections, 14 BackupManager,
     // 15 TransferSpeedTest, 16 Unpair, 17 UnpairAndRemove, 18 DetailedBatteryInfo,
-    // 19 WiredGalleryImport, 20 ScreenMirroring, 21 FirmwareManager
+    // 19 WiredGalleryImport, 20 ScreenMirroring, 21 FirmwareManager, 22 MusicManager
     // signal toolClicked(int toolId, bool requiresDevice)
     function toolClicked(toolId, requiresDevice, wirelessNotAllowed) {
         const device = App.DeviceContext.getDevice(currentDeviceUdid)
@@ -440,6 +440,9 @@ Item {
             case 21:
                 root.openToolWindow("./tools/FirmwareManager.qml", false, device, currentDeviceUdid)
                 break;
+            case 22:
+                root.openToolWindow("./tools/MusicManager.qml", true, device, currentDeviceUdid)
+                break;
             default:
             console.log(`No tool for id ${toolId}`)
         }
@@ -558,6 +561,14 @@ Item {
             requiresDevice: true,
             wirelessNotAllowed: true,
             iconSource: "qrc:/resources/icons/material-symbols_cable-rounded.svg",
+            visible: true
+        },
+        {
+            toolId: 22,
+            title: qsTr("Music Manager"),
+            description: qsTr("Browse songs and add MP3 or M4A files to Music"),
+            requiresDevice: true,
+            iconSource: "qrc:/resources/icons/music-note.svg",
             visible: true
         },
         {

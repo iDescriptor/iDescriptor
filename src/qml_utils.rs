@@ -151,19 +151,7 @@ impl QmlUtils {
     }
 
     fn safe_path_segment(&self, name: QString) -> QString {
-        let sanitized: String = name
-            .to_string()
-            .chars()
-            .map(|ch| match ch {
-                '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '_',
-                ch if ch.is_control() => '_',
-                ch => ch,
-            })
-            .collect::<String>()
-            .trim()
-            .trim_matches('.')
-            .to_string();
-
+        let sanitized = utils::safe_path_segment(&name.to_string());
         if sanitized.is_empty() {
             QString::from("Album")
         } else {

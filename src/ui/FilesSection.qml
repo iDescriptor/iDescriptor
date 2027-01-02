@@ -280,6 +280,7 @@ Item {
                     FileExplorer {
                         id: explorerDefault
                         udid: root.udid
+                        connectionId: root.device.connectionId
                         afcClient: root.afcClient
                         useAfc2: false
                         favEnabled: true
@@ -289,6 +290,7 @@ Item {
                     FileExplorer {
                         id: explorerAfc2
                         udid: root.udid
+                        connectionId: root.device.connectionId
                         afcClient: root.afc2Client
                         useAfc2: true
                         favEnabled: true

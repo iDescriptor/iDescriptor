@@ -12,8 +12,8 @@ Rectangle {
 
     required property string title
     required property string status
-    required property int totalBytes
-    required property int transferredBytes
+    required property double totalBytes
+    required property double transferredBytes
     required property string currentFile
     required property int completedItems
     required property int totalItems
@@ -26,7 +26,7 @@ Rectangle {
     property bool  onCompleteRan: false
 
     // Internal state
-    property int lastBytesTransferred: 0
+    property double lastBytesTransferred: 0
     property var lastUpdateTime: new Date()
     property string lastSpeedText: ""
     property bool isHovered: false

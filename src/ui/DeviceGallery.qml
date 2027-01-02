@@ -166,7 +166,7 @@ Item {
                 items.length,
                 pending.destinationDir
             )
-            ioManager.start_gallery_export(root.udid, requestId, items, pending.destinationDir)
+            ioManager.start_gallery_export(root.udid, root.device.connectionId, requestId, items, pending.destinationDir)
         }
     }
 

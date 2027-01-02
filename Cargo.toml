@@ -25,7 +25,7 @@ futures = "0.3"
 axum = "0.8"
 http-range-header = "0.4"
 #idevice = { path = "lib/idevice-rs/idevice", features = ["full", "aws-lc"], default-features = false }
-idevice = { path = "lib/idevice-rs/idevice", features = ["full", "openssl"], default-features = false }
+idevice = { path = "lib/idevice-rs/idevice", features = ["full", "openssl", "music"], default-features = false }
 nusb = { version = "0.2.4", features = ["tokio"] }
 uuid = { version = "1.22.0", features = ["v4"] }
 sha2 = "0.10"
