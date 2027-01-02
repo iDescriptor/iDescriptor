@@ -205,7 +205,7 @@ Item {
                             spacing: 5
 
                             IconImage {
-                                visible: source.toString().length > 0
+                                visible: !!sectionButton.modelData.iconSource
                                 source: sectionButton.modelData.iconSource || ""
                                 color: sectionButton.selected
                                        ? App.Theme.text : App.Theme.icon
