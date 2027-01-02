@@ -301,6 +301,23 @@ async fn serve_file(
         }
     };
 
+    // Open the file before sending the success headers, so that a failure can
+    // still be reported to the client.
+    let mut file = match tokio::fs::File::open(&path).await {
+        Ok(file) => file,
+        Err(error) => {
+            warn!("Failed to open {} for import: {error}", path.display());
+            write_response(
+                socket,
+                "500 Internal Server Error",
+                "text/plain",
+                b"File could not be opened",
+            )
+            .await;
+            return;
+        }
+    };
+
     let total = metadata.len();
     let file_name = path
         .file_name()
@@ -317,11 +334,6 @@ async fn serve_file(
     if socket.write_all(headers.as_bytes()).await.is_err() {
         return;
     }
-
-    let mut file = match tokio::fs::File::open(&path).await {
-        Ok(file) => file,
-        Err(_) => return,
-    };
 
     let mut sent = 0u64;
     let mut chunk = vec![0u8; 128 * 1024];
@@ -470,6 +482,64 @@ mod tests {
             Some(files[0].clone())
         );
         assert_eq!(find_file_by_encoded_name(&files, "missing.jpg"), None);
+    }
+
+    #[cfg(unix)]
+    async fn get(context: &ImportServerContext, name: &str) -> String {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+        let mut client = TcpStream::connect(listener.local_addr().unwrap())
+            .await
+            .unwrap();
+        client
+            .write_all(format!("GET /serve/{name} HTTP/1.1\r\n\r\n").as_bytes())
+            .await
+            .unwrap();
+
+        let (socket, _) = listener.accept().await.unwrap();
+        let q_thread = WebWirelessGalleryImport::default().qt_thread();
+        handle_connection(socket, context.clone(), q_thread).await;
+
+        let mut response = String::new();
+        client.read_to_string(&mut response).await.unwrap();
+        response
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn unreadable_file_is_reported_as_an_error() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let root = std::env::temp_dir().join(format!("import-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&root).unwrap();
+        let readable = root.join("keep.png");
+        let unreadable = root.join("odd.png");
+        std::fs::write(&readable, "keep").unwrap();
+        std::fs::write(&unreadable, "odd").unwrap();
+        std::fs::set_permissions(&unreadable, std::fs::Permissions::from_mode(0o000)).unwrap();
+        // The permission bits do not stop root from opening the file.
+        let runs_as_root = std::fs::File::open(&unreadable).is_ok();
+
+        let context = ImportServerContext {
+            files: Arc::new(vec![readable, unreadable, root.join("missing.png")]),
+            local_ip: "127.0.0.1".to_string(),
+            port: 8080,
+            manifest_name: "test-idescriptor-import.json".to_string(),
+        };
+        let readable_response = get(&context, "keep.png").await;
+        let unreadable_response = get(&context, "odd.png").await;
+        let missing_response = get(&context, "missing.png").await;
+        std::fs::remove_dir_all(&root).unwrap();
+
+        assert!(readable_response.starts_with("HTTP/1.1 200 OK\r\n"));
+        assert!(readable_response.contains("Content-Length: 4\r\n"));
+        assert!(readable_response.ends_with("\r\n\r\nkeep"));
+        assert!(missing_response.starts_with("HTTP/1.1 404 Not Found\r\n"));
+        if !runs_as_root {
+            assert!(
+                unreadable_response.starts_with("HTTP/1.1 500 Internal Server Error\r\n"),
+                "unexpected response: {unreadable_response:?}"
+            );
+        }
     }
 
     #[test]
