@@ -1,6 +1,6 @@
 # Building iDescriptor
 
-iDescriptor is a Rust and Qt 6 application built with Cargo. Qt integration is provided by qmetaobject-rs and the existing `cpp!` bridge, while FFmpeg and libheif are consumed through Rust bindings.
+iDescriptor is a Rust and Qt 6 application built with Cargo. Qt integration is provided by qmetaobject-rs and the existing `cpp!` bridge, while FFmpeg is consumed through Rust bindings.
 
 ## Common requirements
 
@@ -24,7 +24,6 @@ All platforms need:
 - libplist (version 2.7.0 if you want match the CI build) (the only required dependency from libimobiledevice)
 - FFmpeg development libraries (`avformat`, `avcodec`, `avutil`, and `swscale`)
 - GStreamer development libraries (`gstreamer`, app, audio, and video)
-- libheif
 
 Clone the repository with all submodules:
 
@@ -66,7 +65,6 @@ sudo apt-get install -y \
   libglib2.0-dev \
   libgstreamer1.0-dev \
   libgstreamer-plugins-base1.0-dev \
-  libheif-dev \
   libplist-dev \
   libssl-dev \
   libswscale-dev \
@@ -225,7 +223,6 @@ pacman -S --needed --noconfirm \
   mingw-w64-x86_64-gst-plugins-ugly \
   mingw-w64-x86_64-gstreamer \
   mingw-w64-x86_64-libarchive \
-  mingw-w64-x86_64-libheif \
   mingw-w64-x86_64-libzip \
   mingw-w64-x86_64-meson \
   mingw-w64-x86_64-ninja \
@@ -350,7 +347,6 @@ brew install \
   gst-plugins-ugly \
   gstreamer \
   jpeg-xl \
-  libheif \
   libplist \
   meson \
   ninja \
@@ -446,13 +442,12 @@ Then ensure Qt's `bin` directory is on `PATH` and its prefix is in `CMAKE_PREFIX
 
 ### A native package is missing
 
-The Cargo build and dependency scripts use `pkg-config` for native libraries such as OpenSSL, libplist, libheif, GLib/GObject, FFmpeg, GStreamer, and Qt DBus. Check a package directly, for example:
+The Cargo build and dependency scripts use `pkg-config` for native libraries such as OpenSSL, libplist, GLib/GObject, FFmpeg, GStreamer, and Qt DBus. Check a package directly, for example:
 
 ```bash
 pkg-config --modversion libplist-2.0
 pkg-config --modversion gstreamer-1.0
 pkg-config --modversion libavformat
-pkg-config --modversion libheif
 ```
 
 ### QML module is missing at runtime

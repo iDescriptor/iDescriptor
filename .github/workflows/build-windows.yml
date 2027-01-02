@@ -121,7 +121,6 @@ jobs:
             "${{ matrix.package_prefix }}-gst-plugins-bad"
             "${{ matrix.package_prefix }}-gst-plugins-ugly"
             "${{ matrix.package_prefix }}-gst-libav"
-            "${{ matrix.package_prefix }}-libheif"
             "${{ matrix.package_prefix }}-libarchive"
             "${{ matrix.package_prefix }}-rustup"
             "${{ matrix.package_prefix }}-clang"

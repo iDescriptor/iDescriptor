@@ -7,7 +7,6 @@
   qt6,
   openssl,
   libplist,
-  libheif,
   glib,
   avahi,
   avahi-compat,
@@ -69,7 +68,6 @@ rustPlatform.buildRustPackage {
     avahi-compat
     ffmpeg
     glib
-    libheif
     libplist
     libssh2
     openssl

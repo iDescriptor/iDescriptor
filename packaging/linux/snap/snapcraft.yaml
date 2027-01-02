@@ -90,7 +90,6 @@ parts:
       - libglib2.0-dev
       - libgstreamer-plugins-base1.0-dev
       - libgstreamer1.0-dev
-      - libheif-dev
       - libpugixml-dev
       - libqrencode-dev
       - libreadline-dev
@@ -115,7 +114,6 @@ parts:
       - libavahi-client3
       - libavahi-compat-libdnssd1
       - libfuse3-3
-      - libheif1
       - libpugixml1v5
       - libpulse0
       - libssh-4
