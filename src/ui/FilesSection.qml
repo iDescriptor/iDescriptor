@@ -98,6 +98,28 @@ Item {
                 afc2: true
             })
         }
+
+        root.updateSelectedSidebarKey()
+    }
+
+    function updateSelectedSidebarKey() {
+        const afc2 = root.currentExplorerIndex === 1
+        const path = (afc2 ? explorerAfc2 : explorerDefault).currentPath
+        const keys = []
+
+        if (path === "/")
+            keys.push(afc2 ? "afc2" : "default")
+        if (path === "/DCIM" && !afc2)
+            keys.push("pictures")
+        for (let i = 0; i < favoritesModel.count; ++i) {
+            const favorite = favoritesModel.get(i)
+            if (favorite.afc2 === afc2 && favorite.path === path)
+                keys.push("favorite:" + (afc2 ? "afc2:" : "default:") + path)
+        }
+
+        // several entries can share a path, so keep the clicked one while it still matches
+        if (!keys.includes(root.selectedSidebarKey))
+            root.selectedSidebarKey = keys.length > 0 ? keys[0] : ""
     }
 
     function saveFavoritePlace(alias, path, afc2) {
@@ -110,10 +132,6 @@ Item {
             return
 
         const favorite = favoritesModel.get(index)
-        const sidebarKey = "favorite:" + (favorite.afc2 ? "afc2:" : "default:") + favorite.path
-        if (root.selectedSidebarKey === sidebarKey)
-            root.selectedSidebarKey = favorite.afc2 ? "afc2" : "default"
-
         const prefix = favorite.afc2 ? root.favoritePlacesAfc2Prefix : root.favoritePlacesPrefix
         settingsManager.remove_favorite_place(prefix, favorite.path)
     }
@@ -284,6 +302,7 @@ Item {
                         afcClient: root.afcClient
                         useAfc2: false
                         favEnabled: true
+                        onCurrentPathChanged: root.updateSelectedSidebarKey()
                         onFavoritePlaceAdded: (alias, path) => root.saveFavoritePlace(alias, path, false)
                     }
 
@@ -294,6 +313,7 @@ Item {
                         afcClient: root.afc2Client
                         useAfc2: true
                         favEnabled: true
+                        onCurrentPathChanged: root.updateSelectedSidebarKey()
                         onFavoritePlaceAdded: (alias, path) => root.saveFavoritePlace(alias, path, true)
                     }
                 }
